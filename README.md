@@ -14,22 +14,7 @@ Incluye un **proxy interno** que redirige llamadas a la **User API (Go/Gin)**.
 
 ---
 
-## 📂 Estructura
 
-```
-src/
-  app/
-    admin/
-      users/page.tsx        # Tabla de usuarios
-    api/
-      go/[...path]/route.ts # Proxy catch-all → User API
-Dockerfile
-docker-compose-local.yaml
-docker-compose-remote.yaml
-Makefile
-```
-
----
 
 ## ⚙️ Variables de Entorno
 
@@ -83,7 +68,6 @@ docker compose -f docker-compose-remote.yaml up -d --build
 ## 🔌 Endpoints del Front
 
 - `http://localhost:3000/admin/users` → Tabla de usuarios  
-- `http://localhost:3000/admin/songs` → Tabla de canciones  
 - `http://localhost:3000/api/go/backoffice/users` → Proxy hacia la User API  
 
 ---
