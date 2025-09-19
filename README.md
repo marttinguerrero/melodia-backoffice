@@ -1,36 +1,118 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# melodia-backoffice
 
-## Getting Started
+Frontend **Backoffice** para administración de usuarios, catálogo y métricas de **Melodía**.  
+Construido con **Next.js (App Router)**, **TypeScript** y **Material UI**.  
+Incluye un **proxy interno** que redirige llamadas a la **User API (Go/Gin)**.
 
-First, run the development server:
+---
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## ✅ Requisitos
+
+- Node.js 20.x + npm (si querés correrlo sin Docker)  
+- Docker y Docker Compose  
+- Make
+
+---
+
+
+
+## ⚙️ Variables de Entorno
+
+- `GO_API_BASE` → URL de la User API para el **servidor** (Next.js proxy).  
+- `NEXT_PUBLIC_GO_API_BASE` → URL accesible en el **cliente** (React).  
+- `USER_URL` → (solo en remoto) URL de la instancia de la User API.
+
+Ejemplo `.env`:
+
+```env
+USER_URL=http://ec2-18-222-31-82.us-east-2.compute.amazonaws.com:8081
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 🚀 Correr con Makefile
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Levantar en local
+```bash
+make up-local
+```
+Esto ejecuta:
+1. `docker build` de la imagen `melodia-backoffice:latest`  
+2. `docker compose -f docker-compose-local.yaml up -d`  
 
-## Learn More
+👉 Accedé en: [http://localhost:3000](http://localhost:3000)
 
-To learn more about Next.js, take a look at the following resources:
+### Bajar contenedores
+```bash
+make down-local
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 🐳 Docker Compose
 
-## Deploy on Vercel
+### Local
+`docker-compose-local.yaml` ya está configurado para conectarse al backend `user-api` en la red `melodia-user-api_melodia-network`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Remoto
+`docker-compose-remote.yaml` toma `USER_URL` del `.env` y expone el backoffice en el puerto 3000.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Levantar en remoto:
+```bash
+export USER_URL=http://ec2-18-222-31-82.us-east-2.compute.amazonaws.com:8081
+docker compose -f docker-compose-remote.yaml up -d --build
+```
+
+---
+
+## 🔌 Endpoints del Front
+
+- `http://localhost:3000/admin/users` → Tabla de usuarios  
+- `http://localhost:3000/api/go/backoffice/users` → Proxy hacia la User API  
+
+---
+
+## 🧪 CI con GitHub Actions
+
+`.github/workflows/ci.yml`
+
+```yml
+name: CI (Backoffice)
+
+on:
+  push:
+    branches: [ "**" ]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          GO_API_BASE: "http://example.invalid"
+          NEXT_PUBLIC_GO_API_BASE: "http://example.invalid"
+```
+
+---
+
+## 🔍 Debug rápido
+
+```bash
+# probar proxy local
+curl http://localhost:3000/api/go/backoffice/users
+
+# logs del contenedor
+docker logs -f melodia-backoffice
+```
