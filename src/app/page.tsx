@@ -16,12 +16,12 @@ export default function Home() {
           <Button component={Link} href="/admin/users" variant="contained">
             Ir a Usuarios
           </Button>
-          <Button component={Link} href="/admin/songs" variant="contained">
+          {/* <Button component={Link} href="/admin/songs" variant="contained">
             Ir a Canciones
           </Button>
           <Button component={Link} href="/admin/playlists" variant="contained">
             Ir a Playlists
-          </Button>
+          </Button> */}
         </Box>
       </Box>
     </Container>

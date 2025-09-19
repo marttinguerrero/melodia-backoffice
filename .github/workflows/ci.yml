@@ -1,0 +1,56 @@
+name: CI (Backoffice)
+
+on:
+  push:
+    branches: [ "**" ]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Typecheck • Lint • Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install deps
+        run: npm ci
+
+      # Si NO tenés TypeScript instalado, borrá este paso.
+      - name: Type check
+        run: npx tsc --noEmit
+
+      # Si tu lint todavía no está “verde”, podés dejar continue-on-error: true
+      - name: Lint
+        run: npm run lint
+        # continue-on-error: true
+
+      - name: Build (Next.js)
+        env:
+          # Evita telemetría y cualquier fetch en build
+          NEXT_TELEMETRY_DISABLED: "1"
+          # Defaults seguros para que el build no falle por envs
+          GO_API_BASE: "http://example.invalid"
+          NEXT_PUBLIC_GO_API_BASE: "http://example.invalid"
+        run: npm run build
+
+      - name: Upload build artifact (opcional)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: next-build
+          path: |
+            .next
+            package.json
+            package-lock.json
