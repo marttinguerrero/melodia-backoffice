@@ -5,6 +5,15 @@ Construida con **Next.js (App Router)**, **TypeScript** y **Material UI**.
 Incluye un **proxy interno** (`/api/go/*`) para comunicarse con la **User API** (Go/Gin).
 
 ---
+## Elección del Stack
+
+- **Next.js (App Router) + TypeScript**: me da routing por archivos, APIs del lado servidor (Route Handlers) y tipado estático para evitar errores en contratos con la API. Es rápido de levantar y fácil de desplegar en Docker/CI.
+- **Material UI**: acelera muchísimo el armado del backoffice (tablas, formularios, feedback). Es accesible, themable y consistente sin pelearme con estilos.
+- **Docker + Compose + Make**: entorno reproducible, misma red que la User API, y comandos cortos (`make up-local/down-local`) para cualquiera del equipo.
+- **CI/CD con GitHub Actions + Docker Hub**: pipeline simple (typecheck/lint/build) y deploy por imagen inmutable, sin sorpresas entre local y servidor.
+
+---
+
 
 ## Requisitos Previos
 
