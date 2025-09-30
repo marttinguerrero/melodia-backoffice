@@ -7,14 +7,14 @@ export default function Home() {
   return (
     <Container maxWidth="lg">
       <Box sx={{ py: 6 }}>
-        <Typography variant="h4" gutterBottom>Melodia · Backoffice</Typography>
+        <Typography variant="h4" gutterBottom>Melodía Backoffice</Typography>
         <Typography variant="body1" gutterBottom>
-          Demo mínima: tabla de usuarios con fetch a /api/users.
+          Menú para usuarios administradores
         </Typography>
 
         <Box sx={{ mt: 3 }}>
           <Button component={Link} href="/admin/users" variant="contained">
-            Ir a Usuarios
+            Listar Usuarios
           </Button>
           {/* <Button component={Link} href="/admin/songs" variant="contained">
             Ir a Canciones
