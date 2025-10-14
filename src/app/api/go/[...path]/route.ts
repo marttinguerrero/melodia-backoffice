@@ -1,3 +1,4 @@
+// src/app/api/go/[...path]/route.ts
 import { NextResponse } from "next/server";
 
 const BASE =
@@ -35,7 +36,8 @@ async function forward(req: Request, path: string) {
     return new NextResponse(text, {
       status: upstream.status,
       headers: {
-        "content-type": upstream.headers.get("content-type") ?? "application/json; charset=utf-8",
+        "content-type":
+          upstream.headers.get("content-type") ?? "application/json; charset=utf-8",
       },
     });
   } catch (e) {
@@ -47,7 +49,7 @@ async function forward(req: Request, path: string) {
   }
 }
 
-// 🔑 En Next 15, params es una **Promise**
+// En Next 15, params es una Promise
 type ParamsPromise = Promise<{ path: string[] }>;
 
 export async function GET(req: Request, ctx: { params: ParamsPromise }) {
@@ -59,6 +61,10 @@ export async function POST(req: Request, ctx: { params: ParamsPromise }) {
   return forward(req, path.join("/"));
 }
 export async function PATCH(req: Request, ctx: { params: ParamsPromise }) {
+  const { path } = await ctx.params;
+  return forward(req, path.join("/"));
+}
+export async function PUT(req: Request, ctx: { params: ParamsPromise }) {
   const { path } = await ctx.params;
   return forward(req, path.join("/"));
 }
