@@ -9,11 +9,16 @@ services:
       - NODE_ENV=production
       - GO_API_BASE=http://user-api:8080
       - NEXT_PUBLIC_GO_API_BASE=http://user-api:8080
+      - CONTENT_API_BASE=http://content-api:8080
+      - NEXT_PUBLIC_CONTENT_API_BASE=http://content-api:8080
     ports:
       - "3000:3000"
     networks:
-      - melodia-user-api_melodia-network   
+      - melodia-user-api_melodia-network
+      - melodia-content-api_melodia-network
 
 networks:
   melodia-user-api_melodia-network:
-    external: true                         
+    external: true
+  melodia-content-api_melodia-network:
+    external: true
