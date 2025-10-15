@@ -2,9 +2,7 @@ import { NextResponse } from "next/server";
 
 // Acepta varios nombres de env, usa el primero definido
 const BASE =
-  process.env.CONTENT_API_BASE ??
   process.env.CONTENT_API_BASE_URL ??
-  process.env.NEXT_PUBLIC_CONTENT_API_BASE ??
   "http://content-api:8080";
 
 export const runtime = "nodejs";
