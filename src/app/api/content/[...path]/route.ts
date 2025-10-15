@@ -1,6 +1,9 @@
 import type { NextRequest } from "next/server";
 
-const TARGET = process.env.CONTENT_API_BASE ?? "http://content-api:8080";
+const TARGET =
+  process.env.GO_API_BASE ??
+  process.env.NEXT_PUBLIC_GO_API_BASE ??
+  "http://localhost:8081";
 export const dynamic = "force-dynamic";
 
 // GET /api/content/** -> proxy a content-api
