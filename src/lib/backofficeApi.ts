@@ -23,13 +23,25 @@ type MutateUserResponse = { message: string; user: BackofficeUser };
 
 async function http<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
+
+  // Si estamos en el browser, intentamos leer bo_token y setear Authorization
+  let authHeaders: Record<string, string> = {};
+  if (typeof document !== "undefined") {
+    const m = document.cookie.match(/(?:^|; )bo_token=([^;]+)/);
+    if (m) {
+      const token = decodeURIComponent(m[1]);
+      authHeaders = { Authorization: `Bearer ${token}` };
+    }
+  }
+
   const res = await fetch(url, {
     cache: "no-store",
-    credentials: "include", // envía cookie bo_token al proxy /api/go
+    credentials: "include", // asegura enviar cookies al proxy
     ...init,
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",
+      ...authHeaders,
       ...(init?.headers ?? {}),
     },
   });
