@@ -5,7 +5,7 @@ export type UUID = string;
 export type UserStatus = "active" | "blocked";
 
 export type BackofficeUser = {
-  id: UUID;               // ← ahora es string (UUID)
+  id: UUID; // UUID como string
   email: string;
   first_name: string;
   last_name: string;
@@ -25,6 +25,7 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
   const res = await fetch(url, {
     cache: "no-store",
+    credentials: "include", 
     ...init,
     headers: {
       Accept: "application/json",
@@ -34,13 +35,13 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!res.ok) {
-    // Intento de extraer mensaje legible del backend
     let detail = "";
     try {
-      const data = await res.json();
+      const data = (await res.json()) as unknown;
+      // intenta extraer mensaje legible
       detail =
-        data?.error ||
-        data?.message ||
+        (typeof (data as { error?: string }).error === "string" && (data as { error?: string }).error) ||
+        (typeof (data as { message?: string }).message === "string" && (data as { message?: string }).message) ||
         (typeof data === "string" ? data : JSON.stringify(data));
     } catch {
       detail = await res.text().catch(() => "");
@@ -48,7 +49,6 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(`HTTP ${res.status} ${res.statusText}${detail ? ` • ${detail}` : ""}`);
   }
 
-  // Si hay cuerpo vacío (204) no intentes parsear JSON
   if (res.status === 204) return {} as T;
   return (await res.json()) as T;
 }
@@ -67,7 +67,7 @@ export async function getUser(id: UUID): Promise<BackofficeUser> {
   return json.result;
 }
 
-// Alias por compatibilidad con imports antiguos
+// Alias por compatibilidad
 export { getUser as fetchUser };
 
 export function isBlocked(u: BackofficeUser): boolean {
@@ -78,14 +78,13 @@ export async function updateUserStatus(
   id: UUID,
   status: UserStatus
 ): Promise<BackofficeUser> {
-  const json = await http<MutateUserResponse>(`/users/${encodeURIComponent(id)}/status`, {
-    method: "PATCH",
-    body: JSON.stringify({ status }),
-  });
+  const json = await http<MutateUserResponse>(
+    `/users/${encodeURIComponent(id)}/status`,
+    { method: "PATCH", body: JSON.stringify({ status }) }
+  );
   return json.user;
 }
 
-// Helper opcional para alternar estado
 export async function toggleUserStatus(user: BackofficeUser): Promise<BackofficeUser> {
   const next: UserStatus = isBlocked(user) ? "active" : "blocked";
   return updateUserStatus(user.id, next);
@@ -121,7 +120,6 @@ export type MessageResponse = { message: string };
 type ResetRequest = { email: string };
 type ConfirmResetRequest = { password: string; token?: string };
 
-// Solicitar email de reseteo
 export async function requestPasswordReset(email: string): Promise<MessageResponse> {
   return http<MessageResponse>("/users/reset", {
     method: "POST",
@@ -129,7 +127,6 @@ export async function requestPasswordReset(email: string): Promise<MessageRespon
   });
 }
 
-// Confirmar reseteo (id es UUID). Si vino token por query, se reenvía.
 export async function confirmPasswordReset(
   id: UUID,
   password: string,
