@@ -1,11 +1,11 @@
-// /src/lib/backofficeApi.ts
+// src/lib/backofficeApi.ts
 const API_BASE = "/api/go";
 
 export type UUID = string;
 export type UserStatus = "active" | "blocked";
 
 export type BackofficeUser = {
-  id: UUID;
+  id: UUID;               // si tu user-api usa UUID para usuarios gestionados
   email: string;
   first_name: string;
   last_name: string;
@@ -23,25 +23,14 @@ type MutateUserResponse = { message: string; user: BackofficeUser };
 
 async function http<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
-
-  // Si estamos en el browser, intentamos leer bo_token y setear Authorization
-  let authHeaders: Record<string, string> = {};
-  if (typeof document !== "undefined") {
-    const m = document.cookie.match(/(?:^|; )bo_token=([^;]+)/);
-    if (m) {
-      const token = decodeURIComponent(m[1]);
-      authHeaders = { Authorization: `Bearer ${token}` };
-    }
-  }
-
   const res = await fetch(url, {
+    // 👇 Enviar cookies siempre (clave para SSR/fetch server-side)
+    credentials: "include",
     cache: "no-store",
-    credentials: "include", // asegura enviar cookies al proxy
     ...init,
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",
-      ...authHeaders,
       ...(init?.headers ?? {}),
     },
   });
@@ -51,8 +40,8 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
     try {
       const data = await res.json();
       detail =
-        (data as { error?: string }).error ??
-        (data as { message?: string }).message ??
+        (data as any)?.error ||
+        (data as any)?.message ||
         (typeof data === "string" ? data : JSON.stringify(data));
     } catch {
       detail = await res.text().catch(() => "");
@@ -78,7 +67,7 @@ export async function getUser(id: UUID): Promise<BackofficeUser> {
   return json.result;
 }
 
-// Alias por compatibilidad con imports antiguos
+// Alias por compatibilidad
 export { getUser as fetchUser };
 
 export function isBlocked(u: BackofficeUser): boolean {
@@ -96,7 +85,7 @@ export async function updateUserStatus(
   return json.user;
 }
 
-/** Toggle conveniente para las pantallas (bloquear ↔ activar). */
+// Helper opcional para alternar estado
 export async function toggleUserStatus(user: BackofficeUser): Promise<BackofficeUser> {
   const next: UserStatus = isBlocked(user) ? "active" : "blocked";
   return updateUserStatus(user.id, next);

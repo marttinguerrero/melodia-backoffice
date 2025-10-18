@@ -1,4 +1,3 @@
-// src/app/api/go/[...path]/route.ts
 import { NextResponse } from "next/server";
 
 const BASE =
@@ -11,9 +10,10 @@ export const runtime = "nodejs";
 function joinUrl(base: string, path: string) {
   return `${base.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
 }
-function readCookie(rawCookie: string | null, name: string): string | null {
-  if (!rawCookie) return null;
-  const m = rawCookie.match(new RegExp(`(?:^|; )${name}=([^;]+)`));
+
+function readCookie(raw: string | null, name: string): string | null {
+  if (!raw) return null;
+  const m = raw.match(new RegExp(`(?:^|; )${name}=([^;]+)`));
   return m ? decodeURIComponent(m[1]) : null;
 }
 
@@ -21,19 +21,23 @@ async function forward(req: Request, path: string) {
   const url = joinUrl(BASE, path);
   const headers = new Headers(req.headers);
 
+  // Limpieza de headers hop-by-hop
   headers.delete("host");
   headers.delete("connection");
   headers.delete("content-length");
 
-  // 👇 si no hay Authorization, lo agregamos desde la cookie bo_token
+  // Si no vino Authorization desde el cliente, lo inyectamos desde la cookie bo_token
   if (!headers.has("authorization")) {
     const token = readCookie(headers.get("cookie"), "bo_token");
     if (token) headers.set("authorization", `Bearer ${token}`);
   }
 
-  // Log de depuración (lo ves en logs del servidor, no en el navegador)
   const auth = headers.get("authorization");
-  console.log("[go-proxy] →", url, auth ? `(auth: ${auth.slice(0, 18)}…)` : "(sin Authorization)");
+  console.log(
+    "[go-proxy] →",
+    url,
+    auth ? `(auth: ${auth.slice(0, 18)}…)` : "(sin Authorization)"
+  );
 
   const bodyAllowed = req.method !== "GET" && req.method !== "HEAD";
   const body = bodyAllowed ? await req.text() : undefined;
@@ -45,12 +49,14 @@ async function forward(req: Request, path: string) {
       body,
       cache: "no-store",
     });
+
     const text = await upstream.text();
     return new NextResponse(text, {
       status: upstream.status,
       headers: {
         "content-type":
-          upstream.headers.get("content-type") ?? "application/json; charset=utf-8",
+          upstream.headers.get("content-type") ??
+          "application/json; charset=utf-8",
       },
     });
   } catch (e) {
@@ -62,7 +68,9 @@ async function forward(req: Request, path: string) {
   }
 }
 
+// En Next 15, params es Promise
 type ParamsPromise = Promise<{ path: string[] }>;
+
 export async function GET(req: Request, ctx: { params: ParamsPromise }) {
   const { path } = await ctx.params;
   return forward(req, path.join("/"));
@@ -71,3 +79,4 @@ export const POST = GET;
 export const PATCH = GET;
 export const PUT = GET;
 export const DELETE = GET;
+  
