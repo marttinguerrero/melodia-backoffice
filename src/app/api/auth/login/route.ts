@@ -1,125 +1,139 @@
+// src/app/api/auth/login/route.ts
 import { NextResponse } from "next/server";
 
-const BASE =
+export const runtime = "nodejs";
+
+const GO_BASE =
   process.env.GO_API_BASE ??
   process.env.NEXT_PUBLIC_GO_API_BASE ??
   "http://localhost:8081";
 
-export const runtime = "nodejs";
-
-/* =======================
-   Tipos bien definidos
-   ======================= */
-type LoginBody = {
-  username: string;
+type LoginPayload = {
+  email: string;
   password: string;
 };
 
-type UpstreamUser = {
-  id: number | string;
+type GoUser = {
+  id: string | number;
   username: string;
   email: string;
-  created_at?: string;
-  updated_at?: string;
-  // campos adicionales que no usamos explícitamente
-  [k: string]: unknown;
+  created_at: string;
+  updated_at: string;
 };
 
-type UpstreamLoginOk = {
-  message?: string;
+type GoLoginSuccess = {
+  message: string;
   token: string;
-  user: UpstreamUser;
+  user: GoUser;
 };
 
-type UpstreamError = {
+type GoErrorPayload = {
   error?: string;
   message?: string;
-  [k: string]: unknown;
+  details?: string;
 };
 
-function join(base: string, path: string): string {
-  return `${base.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
+// Type guard para el body del request
+function isLoginPayload(x: unknown): x is LoginPayload {
+  if (typeof x !== "object" || x === null) return false;
+  const o = x as Record<string, unknown>;
+  return typeof o.email === "string" && typeof o.password === "string";
 }
 
-/** Parseo defensivo sin usar `any` */
-async function readJsonSafe<T = unknown>(res: Response): Promise<T | null> {
-  const txt = await res.text();
-  if (!txt) return null;
-  try {
-    return JSON.parse(txt) as T;
-  } catch {
-    return null;
-  }
+// Type guard para la respuesta exitosa del GO API
+function isGoLoginSuccess(x: unknown): x is GoLoginSuccess {
+  if (typeof x !== "object" || x === null) return false;
+  const o = x as Record<string, unknown>;
+  return (
+    typeof o.message === "string" &&
+    typeof o.token === "string" &&
+    typeof o.user === "object" &&
+    o.user !== null
+  );
 }
 
-export async function POST(req: Request): Promise<Response> {
-  let body: LoginBody;
+export async function POST(req: Request) {
+  // 1) Parsear y validar el body del login
+  let bodyUnknown: unknown;
   try {
-    body = (await req.json()) as LoginBody;
+    bodyUnknown = await req.json();
   } catch {
     return NextResponse.json(
-      { error: "invalid_json", message: "Cuerpo inválido" },
+      { error: "invalid_json", message: "Cuerpo de solicitud inválido" },
       { status: 400 }
     );
   }
 
-  if (!body?.username || !body?.password) {
+  if (!isLoginPayload(bodyUnknown)) {
     return NextResponse.json(
-      { error: "missing_credentials", message: "Faltan credenciales" },
+      { error: "invalid_payload", message: "Se requieren email y password" },
       { status: 400 }
     );
   }
+  const payload: LoginPayload = bodyUnknown;
 
-  const url = join(BASE, "/auth/login");
+  // 2) Hacer login contra la GO API
+  const url = `${GO_BASE.replace(/\/$/, "")}/backoffice/users/login`;
 
-  const upstream = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-    cache: "no-store",
-  });
-
-  const data = await readJsonSafe<UpstreamLoginOk | UpstreamError>(upstream);
-
-  if (!upstream.ok) {
+  let upstreamRes: Response;
+  try {
+    upstreamRes = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+      cache: "no-store",
+    });
+  } catch (err) {
+    const details = err instanceof Error ? err.message : String(err);
     return NextResponse.json(
-      {
-        error: "login_failed",
-        status: upstream.status,
-        details: data ?? { message: "Upstream sin cuerpo" },
-      },
-      { status: upstream.status }
-    );
-  }
-
-  // Validamos que venga el token
-  const token =
-    data && typeof (data as UpstreamLoginOk).token === "string"
-      ? (data as UpstreamLoginOk).token
-      : null;
-
-  if (!token) {
-    return NextResponse.json(
-      {
-        error: "missing_token",
-        message: "El login upstream no devolvió token",
-      },
+      { error: "upstream_unreachable", details },
       { status: 502 }
     );
   }
 
-  // Seteamos cookie HttpOnly con el JWT
-  const res = NextResponse.json(
-    data ?? { message: "Login successful" }, // devolvemos lo que vino del upstream
-    { status: 200 }
-  );
+  // 3) Leer la respuesta como texto y luego parsear a unknown para validar
+  const text = await upstreamRes.text();
+  let parsedUnknown: unknown;
+  try {
+    parsedUnknown = text.length ? (JSON.parse(text) as unknown) : {};
+  } catch {
+    return NextResponse.json(
+      { error: "upstream_non_json", body: text },
+      { status: 502 }
+    );
+  }
 
-  res.cookies.set("bo_token", token, {
+  if (!upstreamRes.ok) {
+    const errPayload = parsedUnknown as GoErrorPayload;
+    const message =
+      errPayload.error ?? errPayload.message ?? `HTTP ${upstreamRes.status}`;
+    return NextResponse.json(
+      { error: "login_failed", message, details: errPayload.details },
+      { status: upstreamRes.status }
+    );
+  }
+
+  // 4) Validar shape de éxito y setear cookie httpOnly con el token
+  if (!isGoLoginSuccess(parsedUnknown)) {
+    return NextResponse.json(
+      { error: "unexpected_upstream_shape", body: parsedUnknown },
+      { status: 502 }
+    );
+  }
+
+  const success = parsedUnknown;
+  const res = NextResponse.json<GoLoginSuccess>(success, {
+    status: 200,
+    headers: { "cache-control": "no-store" },
+  });
+
+  // Cookie con el JWT (la leerá tu proxy /api/go para inyectar Authorization)
+  res.cookies.set("bo_token", success.token, {
     httpOnly: true,
-    secure: true,          // en local sobre HTTP no molesta; en prod es necesario
+    secure: true,
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 60 * 8,   // 8 horas
+    maxAge: 60 * 60 * 8, // 8 horas
   });
 
   return res;
