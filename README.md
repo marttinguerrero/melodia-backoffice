@@ -1,10 +1,11 @@
-# melodia-backoffice
+# Backoffice
 
 Aplicación **Backoffice** para administración de la plataforma Melodía (usuarios, contenido, métricas).  
 Construida con **Next.js (App Router)**, **TypeScript** y **Material UI**.  
 Incluye un **proxy interno** (`/api/go/*`) para comunicarse con la **User API** (Go/Gin).
 
 ---
+
 ## Elección del Stack
 
 - **Next.js (App Router) + TypeScript**: me da routing por archivos, APIs del lado servidor (Route Handlers) y tipado estático para evitar errores en contratos con la API. Es rápido de levantar y fácil de desplegar en Docker/CI.
