@@ -1,4 +1,3 @@
-// src/app/api/auth/login/route.ts
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -8,10 +7,7 @@ const GO_BASE =
   process.env.NEXT_PUBLIC_GO_API_BASE ??
   "http://localhost:8081";
 
-type LoginPayload = {
-  email: string;
-  password: string;
-};
+type LoginPayload = { email: string; password: string };
 
 type GoUser = {
   id: string | number;
@@ -27,20 +23,14 @@ type GoLoginSuccess = {
   user: GoUser;
 };
 
-type GoErrorPayload = {
-  error?: string;
-  message?: string;
-  details?: string;
-};
+type GoErrorPayload = { error?: string; message?: string; details?: string };
 
-// Type guard para el body del request
 function isLoginPayload(x: unknown): x is LoginPayload {
   if (typeof x !== "object" || x === null) return false;
   const o = x as Record<string, unknown>;
   return typeof o.email === "string" && typeof o.password === "string";
 }
 
-// Type guard para la respuesta exitosa del GO API
 function isGoLoginSuccess(x: unknown): x is GoLoginSuccess {
   if (typeof x !== "object" || x === null) return false;
   const o = x as Record<string, unknown>;
@@ -53,7 +43,6 @@ function isGoLoginSuccess(x: unknown): x is GoLoginSuccess {
 }
 
 export async function POST(req: Request) {
-  // 1) Parsear y validar el body del login
   let bodyUnknown: unknown;
   try {
     bodyUnknown = await req.json();
@@ -63,7 +52,6 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-
   if (!isLoginPayload(bodyUnknown)) {
     return NextResponse.json(
       { error: "invalid_payload", message: "Se requieren email y password" },
@@ -72,7 +60,6 @@ export async function POST(req: Request) {
   }
   const payload: LoginPayload = bodyUnknown;
 
-  // 2) Hacer login contra la GO API
   const url = `${GO_BASE.replace(/\/$/, "")}/backoffice/users/login`;
 
   let upstreamRes: Response;
@@ -91,9 +78,8 @@ export async function POST(req: Request) {
     );
   }
 
-  // 3) Leer la respuesta como texto y luego parsear a unknown para validar
   const text = await upstreamRes.text();
-  let parsedUnknown: unknown;
+  let parsedUnknown: unknown = {};
   try {
     parsedUnknown = text.length ? (JSON.parse(text) as unknown) : {};
   } catch {
@@ -113,7 +99,6 @@ export async function POST(req: Request) {
     );
   }
 
-  // 4) Validar shape de éxito y setear cookie httpOnly con el token
   if (!isGoLoginSuccess(parsedUnknown)) {
     return NextResponse.json(
       { error: "unexpected_upstream_shape", body: parsedUnknown },
@@ -127,10 +112,10 @@ export async function POST(req: Request) {
     headers: { "cache-control": "no-store" },
   });
 
-  // Cookie con el JWT (la leerá tu proxy /api/go para inyectar Authorization)
+  // Cookie con el JWT (httpOnly). Secure solo en producción para no romper localhost.
   res.cookies.set("bo_token", success.token, {
     httpOnly: true,
-    secure: true,
+    secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
     maxAge: 60 * 60 * 8, // 8 horas

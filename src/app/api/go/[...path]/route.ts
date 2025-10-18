@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
 const BASE =
   process.env.GO_API_BASE ??
@@ -7,67 +7,86 @@ const BASE =
 
 export const runtime = "nodejs";
 
-type ParamsPromise = Promise<{ path: string[] }>;
-
 function joinUrl(base: string, path: string) {
   return `${base.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
 }
 
-async function forward(req: NextRequest, path: string): Promise<Response> {
-  const url = joinUrl(BASE, path);
-
-  const headers = new Headers(req.headers);
-  headers.delete("host");
-  headers.delete("connection");
-  headers.delete("content-length");
-
-  // Si no vino Authorization, lo armamos desde la cookie bo_token
-  if (!headers.has("authorization")) {
-    const token = req.cookies.get("bo_token")?.value;
-    if (token) headers.set("authorization", `Bearer ${token}`);
+function getCookieFromHeader(headerValue: string | null, name: string): string | null {
+  if (!headerValue) return null;
+  const parts = headerValue.split(";").map((p) => p.trim());
+  for (const p of parts) {
+    const eq = p.indexOf("=");
+    if (eq === -1) continue;
+    const k = p.slice(0, eq).trim();
+    const v = p.slice(eq + 1);
+    if (k === name) return decodeURIComponent(v);
   }
+  return null;
+}
+
+async function forward(req: Request, path: string) {
+  const url = joinUrl(BASE, path);
+  // console.log("[go-proxy] BASE =", BASE, "→", url);
 
   const bodyAllowed = req.method !== "GET" && req.method !== "HEAD";
   const body = bodyAllowed ? await req.text() : undefined;
 
-  const upstream = await fetch(url, {
-    method: req.method,
-    headers,
-    body,
-    cache: "no-store",
-  });
+  const headers = new Headers(req.headers);
+  // limpiar hop-by-hop
+  headers.delete("host");
+  headers.delete("connection");
+  headers.delete("content-length");
 
-  const text = await upstream.text();
+  // ⚠️ Inyectar Authorization desde la cookie bo_token
+  const token = getCookieFromHeader(req.headers.get("cookie"), "bo_token");
+  if (token && !headers.has("authorization")) {
+    headers.set("authorization", `Bearer ${token}`);
+  }
 
-  // Log para verificar si se puso auth (mírala en Datadog)
-  console.log("[go-proxy]", { url, hasAuth: headers.has("authorization") });
+  try {
+    const upstream = await fetch(url, {
+      method: req.method,
+      headers,
+      body,
+      cache: "no-store",
+    });
 
-  return new NextResponse(text, {
-    status: upstream.status,
-    headers: {
-      "content-type":
-        upstream.headers.get("content-type") ?? "application/json; charset=utf-8",
-    },
-  });
+    const text = await upstream.text();
+    return new NextResponse(text, {
+      status: upstream.status,
+      headers: {
+        "content-type":
+          upstream.headers.get("content-type") ?? "application/json; charset=utf-8",
+      },
+    });
+  } catch (e) {
+    return NextResponse.json(
+      { error: "proxy_failed", base: BASE, path, details: String(e) },
+      { status: 502 }
+    );
+  }
 }
 
-export async function GET(req: NextRequest, ctx: { params: ParamsPromise }) {
+// En Next 15, params es Promise
+type ParamsPromise = Promise<{ path: string[] }>;
+
+export async function GET(req: Request, ctx: { params: ParamsPromise }) {
   const { path } = await ctx.params;
   return forward(req, path.join("/"));
 }
-export async function POST(req: NextRequest, ctx: { params: ParamsPromise }) {
+export async function POST(req: Request, ctx: { params: ParamsPromise }) {
   const { path } = await ctx.params;
   return forward(req, path.join("/"));
 }
-export async function PATCH(req: NextRequest, ctx: { params: ParamsPromise }) {
+export async function PATCH(req: Request, ctx: { params: ParamsPromise }) {
   const { path } = await ctx.params;
   return forward(req, path.join("/"));
 }
-export async function PUT(req: NextRequest, ctx: { params: ParamsPromise }) {
+export async function PUT(req: Request, ctx: { params: ParamsPromise }) {
   const { path } = await ctx.params;
   return forward(req, path.join("/"));
 }
-export async function DELETE(req: NextRequest, ctx: { params: ParamsPromise }) {
+export async function DELETE(req: Request, ctx: { params: ParamsPromise }) {
   const { path } = await ctx.params;
   return forward(req, path.join("/"));
 }
