@@ -1,3 +1,4 @@
+// src/app/api/go/[...path]/route.ts
 import { NextResponse } from "next/server";
 
 const BASE =
@@ -7,41 +8,44 @@ const BASE =
 
 export const runtime = "nodejs";
 
+// Join seguro de URLs
 function joinUrl(base: string, path: string) {
   return `${base.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
 }
 
-function getCookieFromHeader(headerValue: string | null, name: string): string | null {
-  if (!headerValue) return null;
-  const parts = headerValue.split(";").map((p) => p.trim());
+// Parser simple de cookies
+function parseCookie(header: string | null): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!header) return out;
+  const parts = header.split(";");
   for (const p of parts) {
-    const eq = p.indexOf("=");
-    if (eq === -1) continue;
-    const k = p.slice(0, eq).trim();
-    const v = p.slice(eq + 1);
-    if (k === name) return decodeURIComponent(v);
+    const [k, ...rest] = p.trim().split("=");
+    if (!k) continue;
+    out[k] = decodeURIComponent(rest.join("=") ?? "");
   }
-  return null;
+  return out;
 }
 
-async function forward(req: Request, path: string) {
+async function forward(req: Request, path: string): Promise<Response> {
   const url = joinUrl(BASE, path);
-  // console.log("[go-proxy] BASE =", BASE, "→", url);
 
-  const bodyAllowed = req.method !== "GET" && req.method !== "HEAD";
-  const body = bodyAllowed ? await req.text() : undefined;
+  // 1) lee cookie del request entrante
+  const cookieHeader = req.headers.get("cookie");
+  const cookies = parseCookie(cookieHeader);
+  const token = cookies["bo_token"];
 
+  // 2) clona headers y agrega Authorization si no está
   const headers = new Headers(req.headers);
-  // limpiar hop-by-hop
   headers.delete("host");
   headers.delete("connection");
   headers.delete("content-length");
 
-  // ⚠️ Inyectar Authorization desde la cookie bo_token
-  const token = getCookieFromHeader(req.headers.get("cookie"), "bo_token");
   if (token && !headers.has("authorization")) {
     headers.set("authorization", `Bearer ${token}`);
   }
+
+  const bodyAllowed = req.method !== "GET" && req.method !== "HEAD";
+  const body = bodyAllowed ? await req.text() : undefined;
 
   try {
     const upstream = await fetch(url, {
@@ -56,7 +60,8 @@ async function forward(req: Request, path: string) {
       status: upstream.status,
       headers: {
         "content-type":
-          upstream.headers.get("content-type") ?? "application/json; charset=utf-8",
+          upstream.headers.get("content-type") ??
+          "application/json; charset=utf-8",
       },
     });
   } catch (e) {

@@ -1,9 +1,19 @@
+// src/app/api/auth/logout/route.ts
 import { NextResponse } from "next/server";
+
 export const runtime = "nodejs";
 
-export async function POST() {
-  const resp = NextResponse.json({ ok: true });
-  resp.cookies.set("bo_token", "", { httpOnly: true, path: "/", maxAge: 0 });
-  resp.cookies.set("bo_user", "", { httpOnly: false, path: "/", maxAge: 0 });
-  return resp;
+export async function POST(): Promise<Response> {
+  const res = NextResponse.json({ message: "Logged out" }, { status: 200 });
+  // Borra el JWT
+  res.cookies.set({
+    name: "bo_token",
+    value: "",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 0,
+  });
+  return res;
 }
