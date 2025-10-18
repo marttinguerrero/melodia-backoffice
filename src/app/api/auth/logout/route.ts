@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
-const COOKIE_NAME = "bo_token";
-
 export const runtime = "nodejs";
 
 export async function POST() {
-  const res = NextResponse.json({ message: "Logged out" });
-  res.cookies.set(COOKIE_NAME, "", { path: "/", maxAge: 0 });
-  return res;
+  const resp = NextResponse.json({ ok: true });
+  resp.cookies.set("bo_token", "", { httpOnly: true, path: "/", maxAge: 0 });
+  resp.cookies.set("bo_user", "", { httpOnly: false, path: "/", maxAge: 0 });
+  return resp;
 }

@@ -1,126 +1,61 @@
 import { NextResponse } from "next/server";
 
-const BASE =
+// Endpoint público de login de tu Go API (puede ser el proxy /api/go o el ALB)
+const GO_LOGIN_URL =
   process.env.GO_API_BASE ??
   process.env.NEXT_PUBLIC_GO_API_BASE ??
   "http://localhost:8081";
 
 export const runtime = "nodejs";
 
-/* =======================
-   Tipos bien definidos
-   ======================= */
-type LoginBody = {
-  username: string;
-  password: string;
-};
+export async function POST(req: Request) {
+  const body = await req.text();
 
-type UpstreamUser = {
-  id: number | string;
-  username: string;
-  email: string;
-  created_at?: string;
-  updated_at?: string;
-  // campos adicionales que no usamos explícitamente
-  [k: string]: unknown;
-};
-
-type UpstreamLoginOk = {
-  message?: string;
-  token: string;
-  user: UpstreamUser;
-};
-
-type UpstreamError = {
-  error?: string;
-  message?: string;
-  [k: string]: unknown;
-};
-
-function join(base: string, path: string): string {
-  return `${base.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
-}
-
-/** Parseo defensivo sin usar `any` */
-async function readJsonSafe<T = unknown>(res: Response): Promise<T | null> {
-  const txt = await res.text();
-  if (!txt) return null;
-  try {
-    return JSON.parse(txt) as T;
-  } catch {
-    return null;
-  }
-}
-
-export async function POST(req: Request): Promise<Response> {
-  let body: LoginBody;
-  try {
-    body = (await req.json()) as LoginBody;
-  } catch {
-    return NextResponse.json(
-      { error: "invalid_json", message: "Cuerpo inválido" },
-      { status: 400 }
-    );
-  }
-
-  if (!body?.username || !body?.password) {
-    return NextResponse.json(
-      { error: "missing_credentials", message: "Faltan credenciales" },
-      { status: 400 }
-    );
-  }
-
-  const url = join(BASE, "/auth/login");
-
-  const upstream = await fetch(url, {
+  const res = await fetch(`${GO_LOGIN_URL.replace(/\/$/, "")}/backoffice/users/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
+    body,
     cache: "no-store",
   });
 
-  const data = await readJsonSafe<UpstreamLoginOk | UpstreamError>(upstream);
-
-  if (!upstream.ok) {
-    return NextResponse.json(
-      {
-        error: "login_failed",
-        status: upstream.status,
-        details: data ?? { message: "Upstream sin cuerpo" },
-      },
-      { status: upstream.status }
-    );
+  const text = await res.text();
+  let data: any;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return new NextResponse(text, { status: res.status });
   }
 
-  // Validamos que venga el token
-  const token =
-    data && typeof (data as UpstreamLoginOk).token === "string"
-      ? (data as UpstreamLoginOk).token
-      : null;
-
-  if (!token) {
-    return NextResponse.json(
-      {
-        error: "missing_token",
-        message: "El login upstream no devolvió token",
-      },
-      { status: 502 }
-    );
+  if (!res.ok) {
+    return NextResponse.json(data, { status: res.status });
   }
 
-  // Seteamos cookie HttpOnly con el JWT
-  const res = NextResponse.json(
-    data ?? { message: "Login successful" }, // devolvemos lo que vino del upstream
-    { status: 200 }
-  );
+  // Espera un JSON { message, token, user }
+  const token: string | undefined = data?.token;
+  const resp = NextResponse.json(data, { status: 200 });
 
-  res.cookies.set("bo_token", token, {
-    httpOnly: true,
-    secure: true,          // en local sobre HTTP no molesta; en prod es necesario
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 8,   // 8 horas
-  });
+  // Cookie HttpOnly para que el proxy pueda leerla y armar Authorization
+  if (token) {
+    const prod = process.env.NODE_ENV === "production";
+    resp.cookies.set("bo_token", token, {
+      httpOnly: true,
+      secure: prod,         // true en prod (HTTPS), false en local
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7, // 7 días
+    });
+  }
 
-  return res;
+  // (Opcional) cookie no-httpOnly para mostrar el usuario en UI
+  if (data?.user) {
+    resp.cookies.set("bo_user", JSON.stringify(data.user), {
+      httpOnly: false,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7,
+    });
+  }
+
+  return resp;
 }
