@@ -1,10 +1,8 @@
 // src/lib/contentApi.ts
-
 /**
  * Capa de acceso a la Content API.
- * - En el navegador, usa el proxy /api/content (evita CORS/red interna).
- * - En el servidor/Node, usa CONTENT_API_BASE/NEXT_PUBLIC_CONTENT_API_BASE o
- *   por defecto http://content-api:8080 (útil en Docker).
+ * - En el navegador, usa el proxy /api/content (evita CORS/red interna y añade cookies).
+ * - En Node (SSR), llama directo a la base definida por envs (no requiere cookie).
  */
 
 const isBrowser = typeof window !== "undefined";
@@ -136,9 +134,18 @@ export function effectiveStatus(
 // ----------------------------- Fetch -----------------------------
 
 async function getJson(path: string, init?: RequestInit): Promise<unknown> {
-  const r = await fetch(`${BASE}${path}`, { cache: "no-store", ...init });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return (await r.json()) as unknown;
+  const res = await fetch(`${BASE}${path}`, {
+    cache: "no-store",
+    // 👇 en browser enviamos cookie al proxy /api/content
+    ...(isBrowser ? { credentials: "include" as const } : {}),
+    ...init,
+    headers: {
+      accept: "application/json",
+      ...(init?.headers ?? {}),
+    },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as unknown;
 }
 
 export async function fetchSongs(): Promise<Song[]> {
@@ -148,7 +155,7 @@ export async function fetchSongs(): Promise<Song[]> {
 }
 
 export async function fetchSong(id: string): Promise<Song> {
-  const data = await getJson(`/songs/${id}`);
+  const data = await getJson(`/songs/${encodeURIComponent(id)}`);
   const val = isObj(data) && isObj((data as J).data) ? mapSong((data as J).data) : mapSong(data);
   if (!val) throw new Error("Song not found");
   return val;
@@ -161,7 +168,7 @@ export async function fetchPlaylists(): Promise<Playlist[]> {
 }
 
 export async function fetchPlaylist(id: string): Promise<Playlist> {
-  const data = await getJson(`/playlists/${id}`);
+  const data = await getJson(`/playlists/${encodeURIComponent(id)}`);
   const val =
     isObj(data) && isObj((data as J).data) ? mapPlaylist((data as J).data) : mapPlaylist(data);
   if (!val) throw new Error("Playlist not found");
@@ -171,7 +178,11 @@ export async function fetchPlaylist(id: string): Promise<Playlist> {
 export async function fetchSongMany(ids: string[]): Promise<Song[]> {
   // Helper para detalle de playlist (traer canciones por ID en paralelo)
   const tasks = ids.map((id) =>
-    fetch(`${BASE}/songs/${id}`, { cache: "no-store" })
+    fetch(`${BASE}/songs/${encodeURIComponent(id)}`, {
+      cache: "no-store",
+      ...(isBrowser ? { credentials: "include" as const } : {}),
+      headers: { accept: "application/json" },
+    })
       .then(async (r) => {
         if (!r.ok) return null;
         const j = (await r.json()) as unknown;
