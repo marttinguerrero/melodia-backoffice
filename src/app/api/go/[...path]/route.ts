@@ -1,3 +1,4 @@
+// /src/app/api/go/[...path]/route.ts
 import { NextResponse } from "next/server";
 
 const BASE =
@@ -5,84 +6,81 @@ const BASE =
   process.env.NEXT_PUBLIC_GO_API_BASE ??
   "http://localhost:8081";
 
-const DEBUG = process.env.DEBUG_GO_PROXY === "1";
-const FORCE_JWT = process.env.DEBUG_FORCE_JWT || "";
+export const runtime = "nodejs";
 
-function joinUrl(base: string, path: string) {
+function joinUrl(base: string, path: string): string {
   return `${base.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
 }
-function getBoTokenFromCookie(req: Request): string | null {
-  const cookie = req.headers.get("cookie") ?? "";
-  const m = cookie.match(/(?:^|;\s*)bo_token=([^;]+)/);
-  return m ? decodeURIComponent(m[1]) : null;
-}
-function mask(tok?: string | null) {
-  if (!tok) return "(none)";
-  return tok.length <= 12 ? tok : tok.slice(0, 12) + "…";
+
+function readCookie(header: string | null, name: string): string | null {
+  if (!header) return null;
+  const parts = header.split(/; */);
+  for (const p of parts) {
+    const eq = p.indexOf("=");
+    if (eq === -1) continue;
+    const k = p.slice(0, eq).trim();
+    const v = p.slice(eq + 1);
+    if (k === name) return decodeURIComponent(v);
+  }
+  return null;
 }
 
-async function forward(req: Request, path: string) {
+async function forward(req: Request, path: string): Promise<Response> {
   const url = joinUrl(BASE, path);
+
+  // Copiamos headers originales
   const headers = new Headers(req.headers);
   headers.delete("host");
   headers.delete("connection");
   headers.delete("content-length");
 
-  let auth = headers.get("authorization");
-  if (!auth) {
-    const tok = getBoTokenFromCookie(req);
-    if (tok) {
-      auth = `Bearer ${tok}`;
-      headers.set("authorization", auth);
-      if (DEBUG) {
-        console.log(
-          `[go-proxy] inject from cookie → Authorization: ${mask(auth)}`
-        );
-      }
-    }
+  // Inyectar Authorization si no vino y tenemos cookie bo_token
+  const hasAuth = !!headers.get("authorization");
+  const token = readCookie(headers.get("cookie"), "bo_token");
+  if (!hasAuth && token && token.length > 0) {
+    headers.set("authorization", `Bearer ${token}`);
   }
-  if (!headers.get("authorization") && FORCE_JWT) {
-    headers.set("authorization", `Bearer ${FORCE_JWT}`);
-    if (DEBUG) {
-      console.log(
-        `[go-proxy] DEBUG_FORCE_JWT used → Authorization: ${mask(
-          `Bearer ${FORCE_JWT}`
-        )}`
-      );
-    }
-  }
+
+  // Logs útiles (enmascarados)
+  const authForLog = headers.get("authorization");
+  const masked =
+    authForLog && authForLog.startsWith("Bearer ")
+      ? `Bearer ${authForLog.slice(7, 19)}…`
+      : String(authForLog);
+
+  // eslint-disable-next-line no-console
+  console.log("[go-proxy] BASE =", BASE, "→", url, "| auth:", masked ?? "none");
 
   const bodyAllowed = req.method !== "GET" && req.method !== "HEAD";
   const body = bodyAllowed ? await req.text() : undefined;
 
-  if (DEBUG) {
-    console.log(
-      `[go-proxy] BASE=${BASE} → ${url} | method=${req.method} | hasAuth=${
-        !!headers.get("authorization")
-      }`
+  try {
+    const upstream = await fetch(url, {
+      method: req.method,
+      headers,
+      body,
+      cache: "no-store",
+    });
+
+    const text = await upstream.text();
+    return new NextResponse(text, {
+      status: upstream.status,
+      headers: {
+        "content-type":
+          upstream.headers.get("content-type") ?? "application/json; charset=utf-8",
+      },
+    });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error("[go-proxy] fetch failed:", e);
+    return NextResponse.json(
+      { error: "proxy_failed", base: BASE, path, details: String(e) },
+      { status: 502 }
     );
   }
-
-  const upstream = await fetch(url, {
-    method: req.method,
-    headers,
-    body,
-    cache: "no-store",
-  });
-
-  const text = await upstream.text();
-  const resp = new NextResponse(text, {
-    status: upstream.status,
-    headers: {
-      "content-type":
-        upstream.headers.get("content-type") ?? "application/json; charset=utf-8",
-    },
-  });
-  const authUsed = headers.get("authorization");
-  if (authUsed) resp.headers.set("x-proxy-auth-prefix", mask(authUsed));
-  return resp;
 }
 
+// En Next 15, params es una Promise
 type ParamsPromise = Promise<{ path: string[] }>;
 
 export async function GET(req: Request, ctx: { params: ParamsPromise }) {
@@ -105,5 +103,3 @@ export async function DELETE(req: Request, ctx: { params: ParamsPromise }) {
   const { path } = await ctx.params;
   return forward(req, path.join("/"));
 }
-
-export const runtime = "nodejs";

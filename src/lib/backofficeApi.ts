@@ -1,11 +1,11 @@
-// src/lib/backofficeApi.ts
+// /src/lib/backofficeApi.ts
 const API_BASE = "/api/go";
 
 export type UUID = string;
 export type UserStatus = "active" | "blocked";
 
 export type BackofficeUser = {
-  id: UUID; // UUID como string
+  id: UUID;
   email: string;
   first_name: string;
   last_name: string;
@@ -25,7 +25,7 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
   const res = await fetch(url, {
     cache: "no-store",
-    credentials: "include", 
+    credentials: "include", // envía cookie bo_token al proxy /api/go
     ...init,
     headers: {
       Accept: "application/json",
@@ -37,11 +37,10 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     let detail = "";
     try {
-      const data = (await res.json()) as unknown;
-      // intenta extraer mensaje legible
+      const data = await res.json();
       detail =
-        (typeof (data as { error?: string }).error === "string" && (data as { error?: string }).error) ||
-        (typeof (data as { message?: string }).message === "string" && (data as { message?: string }).message) ||
+        (data as { error?: string }).error ??
+        (data as { message?: string }).message ??
         (typeof data === "string" ? data : JSON.stringify(data));
     } catch {
       detail = await res.text().catch(() => "");
@@ -67,7 +66,7 @@ export async function getUser(id: UUID): Promise<BackofficeUser> {
   return json.result;
 }
 
-// Alias por compatibilidad
+// Alias por compatibilidad con imports antiguos
 export { getUser as fetchUser };
 
 export function isBlocked(u: BackofficeUser): boolean {
@@ -78,13 +77,14 @@ export async function updateUserStatus(
   id: UUID,
   status: UserStatus
 ): Promise<BackofficeUser> {
-  const json = await http<MutateUserResponse>(
-    `/users/${encodeURIComponent(id)}/status`,
-    { method: "PATCH", body: JSON.stringify({ status }) }
-  );
+  const json = await http<MutateUserResponse>(`/users/${encodeURIComponent(id)}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+  });
   return json.user;
 }
 
+/** Toggle conveniente para las pantallas (bloquear ↔ activar). */
 export async function toggleUserStatus(user: BackofficeUser): Promise<BackofficeUser> {
   const next: UserStatus = isBlocked(user) ? "active" : "blocked";
   return updateUserStatus(user.id, next);
