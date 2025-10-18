@@ -1,11 +1,11 @@
-// /src/lib/backofficeApi.ts
+// src/lib/backofficeApi.ts
 const API_BASE = "/api/go";
 
 export type UUID = string;
 export type UserStatus = "active" | "blocked";
 
 export type BackofficeUser = {
-  id: UUID;
+  id: UUID; // ahora es string (UUID)
   email: string;
   first_name: string;
   last_name: string;
@@ -21,27 +21,29 @@ type ListUsersResponse = { count: number; result: BackofficeUser[] };
 type GetUserResponse = { result: BackofficeUser };
 type MutateUserResponse = { message: string; user: BackofficeUser };
 
-async function http<T>(path: string, init?: RequestInit): Promise<T> {
-  const url = `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
-
-  // Si estamos en el browser, intentamos leer bo_token y setear Authorization
-  let authHeaders: Record<string, string> = {};
-  if (typeof document !== "undefined") {
-    const m = document.cookie.match(/(?:^|; )bo_token=([^;]+)/);
-    if (m) {
-      const token = decodeURIComponent(m[1]);
-      authHeaders = { Authorization: `Bearer ${token}` };
+function readErrorDetail(u: unknown): string {
+  if (typeof u === "string") return u;
+  if (u && typeof u === "object") {
+    const obj = u as { error?: unknown; message?: unknown };
+    if (typeof obj.error === "string") return obj.error;
+    if (typeof obj.message === "string") return obj.message;
+    try {
+      return JSON.stringify(u);
+    } catch {
+      return "";
     }
   }
+  return "";
+}
 
+async function http<T>(path: string, init?: RequestInit): Promise<T> {
+  const url = `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
   const res = await fetch(url, {
     cache: "no-store",
-    credentials: "include", // asegura enviar cookies al proxy
     ...init,
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",
-      ...authHeaders,
       ...(init?.headers ?? {}),
     },
   });
@@ -49,19 +51,23 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     let detail = "";
     try {
-      const data = await res.json();
-      detail =
-        (data as { error?: string }).error ??
-        (data as { message?: string }).message ??
-        (typeof data === "string" ? data : JSON.stringify(data));
+      const data: unknown = await res.json();
+      detail = readErrorDetail(data);
     } catch {
-      detail = await res.text().catch(() => "");
+      try {
+        detail = await res.text();
+      } catch {
+        detail = "";
+      }
     }
-    throw new Error(`HTTP ${res.status} ${res.statusText}${detail ? ` • ${detail}` : ""}`);
+    throw new Error(
+      `HTTP ${res.status} ${res.statusText}${detail ? ` • ${detail}` : ""}`
+    );
   }
 
   if (res.status === 204) return {} as T;
-  return (await res.json()) as T;
+  const json: unknown = await res.json();
+  return json as T;
 }
 
 /* ==============================
@@ -89,15 +95,20 @@ export async function updateUserStatus(
   id: UUID,
   status: UserStatus
 ): Promise<BackofficeUser> {
-  const json = await http<MutateUserResponse>(`/users/${encodeURIComponent(id)}/status`, {
-    method: "PATCH",
-    body: JSON.stringify({ status }),
-  });
+  const json = await http<MutateUserResponse>(
+    `/users/${encodeURIComponent(id)}/status`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }
+  );
   return json.user;
 }
 
-/** Toggle conveniente para las pantallas (bloquear ↔ activar). */
-export async function toggleUserStatus(user: BackofficeUser): Promise<BackofficeUser> {
+// Exportado porque lo usan las páginas
+export async function toggleUserStatus(
+  user: BackofficeUser
+): Promise<BackofficeUser> {
   const next: UserStatus = isBlocked(user) ? "active" : "blocked";
   return updateUserStatus(user.id, next);
 }
@@ -115,7 +126,9 @@ export type CreateUserInput = {
   is_artist: boolean;
 };
 
-export async function createUser(input: CreateUserInput): Promise<BackofficeUser> {
+export async function createUser(
+  input: CreateUserInput
+): Promise<BackofficeUser> {
   const json = await http<MutateUserResponse>("/users", {
     method: "POST",
     body: JSON.stringify(input),
@@ -132,13 +145,18 @@ export type MessageResponse = { message: string };
 type ResetRequest = { email: string };
 type ConfirmResetRequest = { password: string; token?: string };
 
-export async function requestPasswordReset(email: string): Promise<MessageResponse> {
+// Solicitar email de reseteo
+export async function requestPasswordReset(
+  email: string
+): Promise<MessageResponse> {
+  const body: ResetRequest = { email };
   return http<MessageResponse>("/users/reset", {
     method: "POST",
-    body: JSON.stringify({ email } satisfies ResetRequest),
+    body: JSON.stringify(body),
   });
 }
 
+// Confirmar reseteo (id es UUID). Si vino token por query, se reenvía.
 export async function confirmPasswordReset(
   id: UUID,
   password: string,
