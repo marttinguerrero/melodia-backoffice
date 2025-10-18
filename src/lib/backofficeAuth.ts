@@ -1,11 +1,12 @@
-// src/lib/backofficeAuth.ts
+// src/lib/backofficeAuth.ts  (o donde tengas tu login)
 export type BackofficeUser = {
-  id: number;
-  username: string;
-  email: string;
-  created_at?: string;
-  updated_at?: string;
+  id: number; username: string; email: string; created_at?: string; updated_at?: string;
 };
+type CreateResp = { message: string; user: BackofficeUser };
+
+const BASE = "/api/go";
+
+
 
 type LoginOk = { message: "ok"; user: BackofficeUser };
 
