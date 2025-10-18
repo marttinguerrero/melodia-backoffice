@@ -1,4 +1,4 @@
-// /src/app/api/go/[...path]/route.ts
+// src/app/api/go/[...path]/route.ts
 import { NextResponse } from "next/server";
 
 const BASE =
@@ -8,48 +8,41 @@ const BASE =
 
 export const runtime = "nodejs";
 
-function joinUrl(base: string, path: string): string {
+function joinUrl(base: string, path: string) {
   return `${base.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
 }
 
-function readCookie(header: string | null, name: string): string | null {
-  if (!header) return null;
-  const parts = header.split(/; */);
-  for (const p of parts) {
-    const eq = p.indexOf("=");
-    if (eq === -1) continue;
-    const k = p.slice(0, eq).trim();
-    const v = p.slice(eq + 1);
-    if (k === name) return decodeURIComponent(v);
-  }
-  return null;
+function readCookie(rawCookie: string | null, name: string): string | null {
+  if (!rawCookie) return null;
+  const m = rawCookie.match(new RegExp(`(?:^|; )${name}=([^;]+)`));
+  return m ? decodeURIComponent(m[1]) : null;
 }
 
-async function forward(req: Request, path: string): Promise<Response> {
+async function forward(req: Request, path: string) {
   const url = joinUrl(BASE, path);
 
-  // Copiamos headers originales
+  // Clonamos headers y, si falta Authorization, lo armamos desde bo_token
   const headers = new Headers(req.headers);
+
+  // Evitar hop-by-hop headers
   headers.delete("host");
   headers.delete("connection");
   headers.delete("content-length");
 
-  // Inyectar Authorization si no vino y tenemos cookie bo_token
-  const hasAuth = !!headers.get("authorization");
-  const token = readCookie(headers.get("cookie"), "bo_token");
-  if (!hasAuth && token && token.length > 0) {
-    headers.set("authorization", `Bearer ${token}`);
+  if (!headers.has("authorization")) {
+    const token = readCookie(headers.get("cookie"), "bo_token");
+    if (token) {
+      headers.set("authorization", `Bearer ${token}`);
+    }
   }
 
-  // Logs útiles (enmascarados)
-  const authForLog = headers.get("authorization");
-  const masked =
-    authForLog && authForLog.startsWith("Bearer ")
-      ? `Bearer ${authForLog.slice(7, 19)}…`
-      : String(authForLog);
-
-  // eslint-disable-next-line no-console
-  console.log("[go-proxy] BASE =", BASE, "→", url, "| auth:", masked ?? "none");
+  // LOG útil para depurar (muestra solo 10 chars del token)
+  const auth = headers.get("authorization");
+  console.log(
+    "[go-proxy] →",
+    url,
+    auth ? `(auth: ${auth.slice(0, 18)}… )` : "(sin Authorization)"
+  );
 
   const bodyAllowed = req.method !== "GET" && req.method !== "HEAD";
   const body = bodyAllowed ? await req.text() : undefined;
@@ -71,7 +64,6 @@ async function forward(req: Request, path: string): Promise<Response> {
       },
     });
   } catch (e) {
-    // eslint-disable-next-line no-console
     console.error("[go-proxy] fetch failed:", e);
     return NextResponse.json(
       { error: "proxy_failed", base: BASE, path, details: String(e) },
