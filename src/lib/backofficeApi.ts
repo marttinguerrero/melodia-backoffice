@@ -25,7 +25,7 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
   const res = await fetch(url, {
     cache: "no-store",
-    credentials: "include", // ← importante para enviar la cookie bo_token
+    credentials: "include", // envía cookie bo_token al proxy /api/go
     ...init,
     headers: {
       Accept: "application/json",
@@ -52,6 +52,10 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+/* ==============================
+ * Users
+ * ============================== */
+
 export async function fetchUsers(): Promise<BackofficeUser[]> {
   const json = await http<ListUsersResponse>("/users");
   return json.result;
@@ -62,7 +66,7 @@ export async function getUser(id: UUID): Promise<BackofficeUser> {
   return json.result;
 }
 
-// Alias por compatibilidad
+// Alias por compatibilidad con imports antiguos
 export { getUser as fetchUser };
 
 export function isBlocked(u: BackofficeUser): boolean {
@@ -80,6 +84,16 @@ export async function updateUserStatus(
   return json.user;
 }
 
+/** Toggle conveniente para las pantallas (bloquear ↔ activar). */
+export async function toggleUserStatus(user: BackofficeUser): Promise<BackofficeUser> {
+  const next: UserStatus = isBlocked(user) ? "active" : "blocked";
+  return updateUserStatus(user.id, next);
+}
+
+/* ==============================
+ * Create user (backoffice admin create)
+ * ============================== */
+
 export type CreateUserInput = {
   email: string;
   first_name: string;
@@ -96,6 +110,10 @@ export async function createUser(input: CreateUserInput): Promise<BackofficeUser
   });
   return json.user;
 }
+
+/* ==============================
+ * Password reset
+ * ============================== */
 
 export type MessageResponse = { message: string };
 
