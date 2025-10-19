@@ -1,14 +1,16 @@
-// src/lib/backofficeAuth.ts  (o donde tengas tu login)
+// src/lib/backofficeAuth.ts
 export type BackofficeUser = {
-  id: number; username: string; email: string; created_at?: string; updated_at?: string;
+  id: number;
+  username: string;
+  email: string;
+  created_at?: string;
+  updated_at?: string;
 };
+
+type LoginOk = { message: "ok"; user: BackofficeUser };
 type CreateResp = { message: string; user: BackofficeUser };
 
 const BASE = "/api/go";
-
-
-
-type LoginOk = { message: "ok"; user: BackofficeUser };
 
 export async function loginBackoffice(email: string, password: string): Promise<BackofficeUser> {
   const res = await fetch("/api/auth/login", {
@@ -17,14 +19,16 @@ export async function loginBackoffice(email: string, password: string): Promise<
     body: JSON.stringify({ email, password }),
   });
 
-  const raw = await res.clone().text(); // 👈 ver qué devuelve el endpoint
+  const raw = await res.clone().text();
   console.log("[login][client] raw response:", raw);
 
   if (!res.ok) throw new Error(raw || `Login failed (${res.status})`);
 
   const data = JSON.parse(raw) as LoginOk;
+
+  // 🔎 ver cookies luego del login (deberías ver bo_token y bo_user)
   console.log("[login][client] parsed user:", data.user);
-  console.log("[login][client] document.cookie:", document.cookie); // 👈 debería incluir bo_token y bo_user
+  console.log("[login][client] document.cookie:", document.cookie);
 
   return data.user;
 }
@@ -36,7 +40,9 @@ export async function logoutBackoffice(): Promise<void> {
 }
 
 export async function createBackofficeUser(
-  username: string, email: string, password: string
+  username: string,
+  email: string,
+  password: string
 ): Promise<BackofficeUser> {
   const res = await fetch(`${BASE}/backoffice/users`, {
     method: "POST",

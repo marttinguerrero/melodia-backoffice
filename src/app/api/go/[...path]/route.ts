@@ -26,7 +26,7 @@ async function forward(req: Request, path: string) {
   headers.delete("connection");
   headers.delete("content-length");
 
-  // Si no vino Authorization desde el cliente, lo inyectamos desde la cookie bo_token
+  // Inyectar Authorization desde cookie bo_token si el cliente no lo envió
   if (!headers.has("authorization")) {
     const token = readCookie(headers.get("cookie"), "bo_token");
     if (token) headers.set("authorization", `Bearer ${token}`);
@@ -55,8 +55,7 @@ async function forward(req: Request, path: string) {
       status: upstream.status,
       headers: {
         "content-type":
-          upstream.headers.get("content-type") ??
-          "application/json; charset=utf-8",
+          upstream.headers.get("content-type") ?? "application/json; charset=utf-8",
       },
     });
   } catch (e) {
@@ -68,7 +67,7 @@ async function forward(req: Request, path: string) {
   }
 }
 
-// En Next 15, params es Promise
+// Next 15: params es Promise
 type ParamsPromise = Promise<{ path: string[] }>;
 
 export async function GET(req: Request, ctx: { params: ParamsPromise }) {
@@ -79,4 +78,3 @@ export const POST = GET;
 export const PATCH = GET;
 export const PUT = GET;
 export const DELETE = GET;
-  
