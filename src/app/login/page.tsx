@@ -32,7 +32,7 @@ export default function LoginPage() {
 
   // Lee ?next=... de la URL (sin useSearchParams para evitar Suspense)
   const nextPath = React.useMemo(() => {
-    if (typeof window === "undefined") return "/admin/users";
+    if (typeof window === "undefined") return "/";
     try {
       const params = new URLSearchParams(window.location.search);
       return params.get("next") || "/admin/users";
