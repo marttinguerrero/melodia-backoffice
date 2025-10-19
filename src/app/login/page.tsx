@@ -1,12 +1,34 @@
 "use client";
 
+import { Suspense } from "react";
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { loginBackoffice } from "@/lib/backofficeAuth";
 
+// Evita el prerender y el error con CSR bail-out cuando hay search params
+export const dynamic = "force-dynamic";
+
 export default function LoginPage() {
+  // 👇 Next 15 exige un Suspense boundary cuando se usa useSearchParams()
+  return (
+    <Suspense fallback={<LoginFallback />}>
+      <LoginScreen />
+    </Suspense>
+  );
+}
+
+function LoginFallback() {
+  return (
+    <main style={{ maxWidth: 420, margin: "64px auto", fontFamily: "system-ui" }}>
+      <h1>Iniciar sesión</h1>
+      <p>Cargando…</p>
+    </main>
+  );
+}
+
+function LoginScreen() {
   const router = useRouter();
-  const sp = useSearchParams();
+  const sp = useSearchParams(); // <- seguro dentro de Suspense
   const next = sp.get("next") || "/admin/users";
 
   const [email, setEmail] = useState("");
@@ -22,7 +44,6 @@ export default function LoginPage() {
       console.log("[login][ui] submitting with:", { email });
       const user = await loginBackoffice(email, password);
       console.log("[login][ui] OK, user:", user);
-      // después del login, /api/auth/login setea bo_token y bo_user
       router.replace(next);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Login failed";
