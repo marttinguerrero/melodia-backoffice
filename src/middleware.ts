@@ -30,7 +30,7 @@ export function middleware(req: NextRequest) {
 
   // Si ya está logueado y pide /login, mandarlo al dashboard
   if (session && pathname === "/login") {
-    url.pathname = "/admin/users";
+    url.pathname = "/";
     return NextResponse.redirect(url);
   }
 
