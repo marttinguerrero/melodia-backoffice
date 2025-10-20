@@ -35,9 +35,9 @@ export default function LoginPage() {
     if (typeof window === "undefined") return "/";
     try {
       const params = new URLSearchParams(window.location.search);
-      return params.get("next") || "/admin/users";
+      return params.get("next") || "/";
     } catch {
-      return "/admin/users";
+      return "/";
     }
   }, []);
 
