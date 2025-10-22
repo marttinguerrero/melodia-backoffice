@@ -2,10 +2,7 @@
 import { NextResponse } from "next/server";
 
 // Base de la Content API (prod o local)
-const BASE =
-  process.env.CONTENT_API_BASE_URL ??
-  process.env.NEXT_PUBLIC_CONTENT_API_BASE ??
-  "http://content-api:8080";
+const BASE = "https://x9zwj5kon6.execute-api.us-east-2.amazonaws.com/content-api"
 
 export const runtime = "nodejs";
 
