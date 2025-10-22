@@ -2,19 +2,11 @@
 
 /**
  * Capa de acceso a la Content API.
- * - En el navegador, usa el proxy /api/content (evita CORS/red interna).
- * - En el servidor/Node, usa CONTENT_API_BASE/NEXT_PUBLIC_CONTENT_API_BASE o
- *   por defecto http://content-api:8080 (útil en Docker).
+ * Siempre usamos el proxy /api/content para que se inyecte el JWT desde la cookie bo_token.
+ * (Esto evita problemas de CORS y asegura la auth en SSR y en el cliente.)
  */
 
-const isBrowser = typeof window !== "undefined";
-
-const NODE_BASE =
-  process.env.CONTENT_API_BASE ??
-  process.env.NEXT_PUBLIC_CONTENT_API_BASE ??
-  "http://content-api:8080";
-
-const BASE = isBrowser ? "/api/content" : NODE_BASE;
+const BASE = "/api/content";
 
 // ----------------------------- Tipos -----------------------------
 
@@ -121,7 +113,12 @@ const mapPlaylist = (u: unknown): Playlist | null => {
 // ------------------------- Cálculo estado ------------------------
 
 export function effectiveStatus(
-  item: { publishedAt?: string | null; isPublished?: boolean; adminBlocked?: boolean; regionBlocked?: boolean },
+  item: {
+    publishedAt?: string | null;
+    isPublished?: boolean;
+    adminBlocked?: boolean;
+    regionBlocked?: boolean;
+  },
   now: Date,
   _region: string
 ): EffectiveStatus {
@@ -149,7 +146,8 @@ export async function fetchSongs(): Promise<Song[]> {
 
 export async function fetchSong(id: string): Promise<Song> {
   const data = await getJson(`/songs/${id}`);
-  const val = isObj(data) && isObj((data as J).data) ? mapSong((data as J).data) : mapSong(data);
+  const val =
+    isObj(data) && isObj((data as J).data) ? mapSong((data as J).data) : mapSong(data);
   if (!val) throw new Error("Song not found");
   return val;
 }
