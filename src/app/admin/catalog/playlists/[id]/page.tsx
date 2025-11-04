@@ -1,4 +1,3 @@
-// src/app/admin/catalog/playlists/[id]/page.tsx
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -60,7 +59,6 @@ export default function PlaylistDetailPage() {
         const p = await fetchPlaylist(id);
         setPl(p);
 
-        // Intentamos expandir canciones si la playlist tiene IDs
         const ids: string[] = Array.isArray(p.songs)
           ? p.songs
               .map((s) =>
@@ -72,17 +70,18 @@ export default function PlaylistDetailPage() {
         if (ids.length > 0) {
           const songs: Song[] = await fetchSongMany(ids);
           const map = new Map(songs.map((s) => [s.id, s]));
-          const t: Track[] = ids.map((sid, idx) => {
-            const s = map.get(sid);
-            return {
-              id: sid,
-              title: s?.title ?? "(sin título)",
-              artist: s?.mainArtist,
-              duration: s?.duration,
-              position: idx + 1,
-            };
-          });
-          setTracks(t);
+          setTracks(
+            ids.map((sid, idx) => {
+              const s = map.get(sid);
+              return {
+                id: sid,
+                title: s?.title ?? "(sin título)",
+                artist: s?.mainArtist,
+                duration: s?.duration,
+                position: idx + 1,
+              };
+            })
+          );
         } else {
           setTracks([]);
         }
@@ -105,10 +104,13 @@ export default function PlaylistDetailPage() {
   return (
     <Container maxWidth="md" sx={{ py: 4 }}>
       <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
-        <Button onClick={() => router.push("/admin/catalog")} startIcon={<ArrowBackIcon />}>
+        <Button
+          onClick={() => router.push("/admin/catalog")}
+          startIcon={<ArrowBackIcon />}
+        >
           Volver
         </Button>
-        <Typography variant="h5">Detalle de Colección</Typography>
+        <Typography variant="h5">Detalle de Playlist</Typography>
       </Stack>
 
       {error && (
@@ -128,7 +130,10 @@ export default function PlaylistDetailPage() {
             </Typography>
             <Stack direction="row" spacing={2} sx={{ mt: 1 }}>
               <Typography variant="body2">
-                Publicado: {pl.publishedAt ? new Date(pl.publishedAt).toLocaleString() : "—"}
+                Publicado:{" "}
+                {pl.publishedAt
+                  ? new Date(pl.publishedAt).toLocaleString()
+                  : "—"}
               </Typography>
               <EffectiveStatusChip status={status} />
             </Stack>
@@ -140,7 +145,6 @@ export default function PlaylistDetailPage() {
             <Tab label="Apariciones" />
           </Tabs>
 
-          {/* Resumen */}
           {tab === 0 && (
             <Box>
               <Typography variant="subtitle1" gutterBottom>
@@ -183,7 +187,11 @@ export default function PlaylistDetailPage() {
                           >
                             {t.title}
                           </Button>
-                          <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            sx={{ ml: 1 }}
+                          >
                             {t.artist ?? "—"}
                           </Typography>
                         </TableCell>
@@ -195,16 +203,9 @@ export default function PlaylistDetailPage() {
                   </TableBody>
                 </Table>
               )}
-              <Divider sx={{ my: 2 }} />
-              <Stack direction="row" spacing={1}>
-                <Button variant="outlined" disabled>
-                  Editar metadatos
-                </Button>
-              </Stack>
             </Box>
           )}
 
-          {/* Disponibilidad */}
           {tab === 1 && (
             <Box>
               <Typography variant="subtitle1" gutterBottom>
@@ -217,7 +218,6 @@ export default function PlaylistDetailPage() {
             </Box>
           )}
 
-          {/* Apariciones de la colección (playlists que contengan canciones de esta colección) */}
           {tab === 2 && (
             <Box>
               <Typography variant="body2" color="text.secondary">
