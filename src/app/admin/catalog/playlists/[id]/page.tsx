@@ -1,3 +1,4 @@
+// src/app/admin/catalog/playlists/[id]/page.tsx
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -49,7 +50,7 @@ export default function PlaylistDetailPage() {
 
   const [pl, setPl] = useState<Playlist | null>(null);
   const [tracks, setTracks] = useState<Track[]>([]);
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -59,6 +60,7 @@ export default function PlaylistDetailPage() {
         const p = await fetchPlaylist(id);
         setPl(p);
 
+        // Expandir canciones si hay IDs en la playlist
         const ids: string[] = Array.isArray(p.songs)
           ? p.songs
               .map((s) =>
@@ -69,24 +71,25 @@ export default function PlaylistDetailPage() {
 
         if (ids.length > 0) {
           const songs: Song[] = await fetchSongMany(ids);
-          const map = new Map(songs.map((s) => [s.id, s]));
-          setTracks(
-            ids.map((sid, idx) => {
-              const s = map.get(sid);
-              return {
-                id: sid,
-                title: s?.title ?? "(sin título)",
-                artist: s?.mainArtist,
-                duration: s?.duration,
-                position: idx + 1,
-              };
-            })
-          );
+          const map = new Map<string, Song>(songs.map((s) => [s.id, s]));
+          const t: Track[] = ids.map((sid, idx) => {
+            const s = map.get(sid);
+            return {
+              id: sid,
+              title: s?.title ?? "(sin título)",
+              artist: s?.mainArtist,
+              duration: s?.duration,
+              position: idx + 1,
+            };
+          });
+          setTracks(t);
         } else {
           setTracks([]);
         }
-      } catch (e: unknown) {
-        setError(e instanceof Error ? e.message : "Error");
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error ? err.message : "Error inesperado al cargar la playlist";
+        setError(msg);
       }
     }
     load();
@@ -104,10 +107,7 @@ export default function PlaylistDetailPage() {
   return (
     <Container maxWidth="md" sx={{ py: 4 }}>
       <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
-        <Button
-          onClick={() => router.push("/admin/catalog")}
-          startIcon={<ArrowBackIcon />}
-        >
+        <Button onClick={() => router.push("/admin/catalog")} startIcon={<ArrowBackIcon />}>
           Volver
         </Button>
         <Typography variant="h5">Detalle de Playlist</Typography>
@@ -130,21 +130,23 @@ export default function PlaylistDetailPage() {
             </Typography>
             <Stack direction="row" spacing={2} sx={{ mt: 1 }}>
               <Typography variant="body2">
-                Publicado:{" "}
-                {pl.publishedAt
-                  ? new Date(pl.publishedAt).toLocaleString()
-                  : "—"}
+                Publicado: {pl.publishedAt ? new Date(pl.publishedAt).toLocaleString() : "—"}
               </Typography>
               <EffectiveStatusChip status={status} />
             </Stack>
           </Box>
 
-          <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
+          <Tabs
+            value={tab}
+            onChange={(_ev: React.SyntheticEvent, value: number) => setTab(value)}
+            sx={{ mb: 2 }}
+          >
             <Tab label="Resumen" />
             <Tab label="Disponibilidad" />
             <Tab label="Apariciones" />
           </Tabs>
 
+          {/* Resumen */}
           {tab === 0 && (
             <Box>
               <Typography variant="subtitle1" gutterBottom>
@@ -187,11 +189,7 @@ export default function PlaylistDetailPage() {
                           >
                             {t.title}
                           </Button>
-                          <Typography
-                            variant="caption"
-                            color="text.secondary"
-                            sx={{ ml: 1 }}
-                          >
+                          <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
                             {t.artist ?? "—"}
                           </Typography>
                         </TableCell>
@@ -206,6 +204,7 @@ export default function PlaylistDetailPage() {
             </Box>
           )}
 
+          {/* Disponibilidad */}
           {tab === 1 && (
             <Box>
               <Typography variant="subtitle1" gutterBottom>
@@ -218,6 +217,7 @@ export default function PlaylistDetailPage() {
             </Box>
           )}
 
+          {/* Apariciones */}
           {tab === 2 && (
             <Box>
               <Typography variant="body2" color="text.secondary">

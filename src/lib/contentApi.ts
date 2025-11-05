@@ -5,7 +5,7 @@
 
 const BASE = "/api/content";
 
-// ----------------------------- Tipos -----------------------------
+/* ----------------------------- Tipos ----------------------------- */
 
 export type EffectiveStatus =
   | "Publicado"
@@ -16,10 +16,14 @@ export type EffectiveStatus =
 export type Song = {
   id: string;
   title: string;
-  mainArtist?: string;          // <- sin null en el tipo
-  duration?: number;            // ms si aplica
+  mainArtist?: string;          // sin null en el tipo
+  duration?: number;            // milisegundos si aplica
   collectionTitle?: string;
   publishedAt?: string | null;
+};
+
+export type SongDetail = Song & {
+  // espacio para flags (explicit, video) cuando existan
 };
 
 export type PlaylistSongRef =
@@ -41,7 +45,7 @@ export type CollectionSong = {
   id: string;
   title: string;
   artist?: string;
-  duration?: number;
+  duration?: number; // segundos o milisegundos según backend
   order: number;
   earlyReleaseDate?: string | null;
 };
@@ -60,15 +64,27 @@ export type Collection = {
   songs: CollectionSong[];
 };
 
-// --------------------------- Utilidades --------------------------
+export type CollectionWithSongs = {
+  id: string;
+  name: string;
+  artistName: string;
+  type: "album" | "single" | "ep" | "playlist" | string;
+  coverUrl?: string | null;
+  releaseDate?: string | null;
+  songs: { id: string; title: string; duration?: number | string; order: number }[];
+};
+
+/* --------------------------- Utilidades -------------------------- */
 
 type J = Record<string, unknown>;
 const isObj = (u: unknown): u is J => typeof u === "object" && u !== null;
 
 const readStr = (o: J, k: string) =>
   typeof o[k] === "string" ? (o[k] as string) : undefined;
+
 const readNum = (o: J, k: string) =>
   typeof o[k] === "number" ? (o[k] as number) : undefined;
+
 const readBool = (o: J, k: string) =>
   typeof o[k] === "boolean" ? (o[k] as boolean) : undefined;
 
@@ -85,16 +101,11 @@ function num(v: unknown): number | undefined {
   return typeof v === "number" ? v : undefined;
 }
 
-function extractId(u: unknown): string | null {
-  if (typeof u === "string") return u;
-  if (!isObj(u)) return null;
-  return readStr(u, "songId") ?? readStr(u, "_id") ?? readStr(u, "id") ?? null;
-}
+/* --- HTTP base (con proxy /api/content) --- */
 
-// --- HTTP base (con proxy /api/content) ---
 async function apiGET<T>(path: string): Promise<T> {
-  const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-  const r = await fetch(`${base}/api/content/${path}`, { cache: "no-store" });
+  const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  const r = await fetch(`${basePath}/api/content/${path}`, { cache: "no-store" });
   if (!r.ok) {
     const txt = await r.text().catch(() => "");
     throw new Error(`HTTP ${r.status}${txt ? `: ${txt}` : ""}`);
@@ -115,7 +126,7 @@ function unwrapData(u: unknown): unknown {
   return u;
 }
 
-// -------------------------- Normalizadores -----------------------
+/* -------------------------- Normalizadores ----------------------- */
 
 const mapSong = (u: unknown): Song | null => {
   if (!isObj(u)) return null;
@@ -128,7 +139,7 @@ const mapSong = (u: unknown): Song | null => {
     mainArtist: readStr(u, "mainArtist") ?? readStr(u, "artist") ?? undefined,
     collectionTitle: readStr(u, "collectionTitle") ?? undefined,
     publishedAt: readStr(u, "publishedAt") ?? readStr(u, "published_at") ?? null,
-    duration: readNum(u, "duration") ?? readNum(u, "duration_ms") ?? undefined,
+    duration: readNum(u, "duration") ?? readNum(u, "duration_ms") ?? undefined, // ms si viene duration_ms
   };
 };
 
@@ -168,7 +179,7 @@ function normalizeCollection(input: unknown): Collection {
     id,
     name: str(o["name"]) ?? "(sin nombre)",
     artistId: str(o["artistId"]),
-    artistName: str(o["artistName"]),
+    artistName: str(o["artistName"]) ?? str(o["artist"]),
     type: str(o["type"]),
     genre: str(o["genre"]),
     coverUrl: str(o["coverUrl"]),
@@ -179,7 +190,7 @@ function normalizeCollection(input: unknown): Collection {
   };
 }
 
-// ----------------------------- Fetch -----------------------------
+/* ----------------------------- Fetch ----------------------------- */
 
 export async function fetchSongs(): Promise<Song[]> {
   const data = unwrapData(await getJson(`/songs/`));
@@ -197,9 +208,8 @@ export async function fetchSong(id: string): Promise<Song> {
 
 export async function fetchSongMany(ids: string[]): Promise<Song[]> {
   if (!ids.length) return [];
-  // Versión paralela por ID (si no tenés endpoint batch)
-  const tasks = ids.map((id) =>
-    fetch(`${BASE}/songs/${id}`, { cache: "no-store" })
+  const tasks = ids.map((songId) =>
+    fetch(`${BASE}/songs/${songId}`, { cache: "no-store" })
       .then(async (r) => {
         if (!r.ok) return null;
         const j = (await r.json()) as unknown;
@@ -232,7 +242,7 @@ export async function fetchCollection(id: string): Promise<Collection> {
   return normalizeCollection(data);
 }
 
-// ------------------------- Cálculo estado ------------------------
+/* ------------------------- Cálculo estado ------------------------ */
 
 export function effectiveStatus(
   item: {
@@ -249,4 +259,101 @@ export function effectiveStatus(
   const ts = item.publishedAt ? Date.parse(item.publishedAt) : NaN;
   if (!Number.isNaN(ts) && ts > now.getTime()) return "Programado";
   return item.isPublished ? "Publicado" : "Programado";
+}
+
+/* ------------------ Update metadata (playlist) ------------------- */
+
+export type UpdatePlaylistMetadataPayload = { description: string };
+
+export async function updatePlaylistDescription(
+  token: string,
+  playlistId: string,
+  payload: UpdatePlaylistMetadataPayload
+) {
+  const res = await fetch(
+    `${process.env.NEXT_PUBLIC_CONTENT_API}/playlists/${playlistId}/metadata`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    }
+  );
+  if (!res.ok) {
+    type ErrShape = { detail?: string };
+    let msg = `Error ${res.status}`;
+    try {
+      const err = (await res.json()) as unknown;
+      if (isObj(err) && typeof (err as ErrShape).detail === "string") {
+        msg = (err as ErrShape).detail as string;
+      }
+    } catch {
+      /* ignore */
+    }
+    throw new Error(msg);
+  }
+  return (await res.json()) as { data: unknown };
+}
+
+/* --------- Auxiliares tipados usados por vistas ----------- */
+
+export async function fetchSongById(id: string): Promise<SongDetail> {
+  const { data } = await apiGET<{ data: unknown }>(`songs/${id}`);
+  const s = mapSong(data);
+  if (!s) throw new Error("Song not found");
+  return s;
+}
+
+export async function fetchCollectionById(id: string): Promise<CollectionWithSongs> {
+  const { data } = await apiGET<{ data: unknown }>(`collections/${id}`);
+  const c = normalizeCollection(data);
+  return {
+    id: c.id,
+    name: c.name,
+    artistName: c.artistName ?? "",
+    type: (c.type || "").toLowerCase(),
+    coverUrl: c.coverUrl ?? null,
+    releaseDate: c.releaseDate ?? null,
+    songs: c.songs.map((s) => ({
+      id: s.id,
+      title: s.title,
+      duration: typeof s.duration === "number" ? s.duration : undefined,
+      order: s.order,
+    })),
+  };
+}
+
+export type CollectionAppearance = {
+  id: string;
+  name: string;
+  artistName?: string;
+  type: string;
+  year: number | null;
+  position: number; // 1-based
+};
+
+export async function fetchCollectionsContainingSong(
+  songId: string
+): Promise<CollectionAppearance[]> {
+  const cols = await fetchCollections();
+  const appearances: CollectionAppearance[] = [];
+
+  cols.forEach((c) => {
+    const match = (c.songs || []).find((s) => String(s.id) === String(songId));
+    if (match) {
+      const year = c.releaseDate ? new Date(c.releaseDate).getFullYear() : null;
+      appearances.push({
+        id: c.id,
+        name: c.name,
+        artistName: c.artistName,
+        type: (c.type || "").toLowerCase(),
+        year,
+        position: (match.order ?? 0) + 1,
+      });
+    }
+  });
+
+  return appearances;
 }

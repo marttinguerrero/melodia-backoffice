@@ -34,6 +34,7 @@ import {
   type Collection,
 } from "@/lib/contentApi";
 import EffectiveStatusChip from "@/app/components/EffectiveStatusChip";
+import EditPlaylistDescriptionButton from "@/app/components/EditPlaylistDescriptionButton";
 
 type Kind = "song" | "playlist" | "collection";
 
