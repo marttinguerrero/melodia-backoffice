@@ -101,6 +101,30 @@ function num(v: unknown): number | undefined {
   return typeof v === "number" ? v : undefined;
 }
 
+
+function parseDurationToMs(v: unknown): number | undefined {
+  if (typeof v === "number" && Number.isFinite(v)) {
+    // Heurística: si es grande, lo tratamos como ms; si no, como segundos
+    return v > 1000 ? Math.round(v) : Math.round(v * 1000);
+  }
+  if (typeof v === "string") {
+    const t = v.trim();
+    // mm:ss
+    const mmss = /^(\d{1,2}):([0-5]\d)$/;
+    const m = t.match(mmss);
+    if (m) {
+      const minutes = Number(m[1]);
+      const seconds = Number(m[2]);
+      return (minutes * 60 + seconds) * 1000;
+    }
+    // numérica simple (segundos o ms)
+    const n = Number(t);
+    if (Number.isFinite(n)) {
+      return n > 1000 ? Math.round(n) : Math.round(n * 1000);
+    }
+  }
+  return undefined;
+}
 /* --- HTTP base (con proxy /api/content) --- */
 
 async function apiGET<T>(path: string): Promise<T> {
@@ -133,15 +157,24 @@ const mapSong = (u: unknown): Song | null => {
   const id = readStr(u, "_id") ?? readStr(u, "id");
   const title = readStr(u, "title");
   if (!id || !title) return null;
+
+  // intentamos distintas keys y formatos
+  const durMs =
+    parseDurationToMs((u as J)["duration"]) ??
+    parseDurationToMs((u as J)["duration_ms"]) ??
+    parseDurationToMs((u as J)["length"]) ??
+    parseDurationToMs((u as J)["length_ms"]);
+
   return {
     id,
     title,
     mainArtist: readStr(u, "mainArtist") ?? readStr(u, "artist") ?? undefined,
     collectionTitle: readStr(u, "collectionTitle") ?? undefined,
     publishedAt: readStr(u, "publishedAt") ?? readStr(u, "published_at") ?? null,
-    duration: readNum(u, "duration") ?? readNum(u, "duration_ms") ?? undefined, // ms si viene duration_ms
+    duration: durMs, // siempre en milisegundos
   };
 };
+
 
 function normalizePlaylist(input: unknown): Playlist {
   const o = asObj(input);
