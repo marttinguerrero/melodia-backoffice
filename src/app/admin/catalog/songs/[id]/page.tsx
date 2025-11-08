@@ -25,16 +25,25 @@ import {
   effectiveStatus,
   fetchPlaylists,
   fetchSong,
+  fetchCollections,
   type Playlist,
   type Song,
+  type Collection,
 } from "@/lib/contentApi";
 
-function msToMinSec(ms?: number) {
-  if (!ms || ms <= 0) return "—";
+function msToMinSec(ms?: number | null) {
+  if (ms == null || ms <= 0) return "—";
   const m = Math.floor(ms / 60000);
   const s = Math.floor((ms % 60000) / 1000);
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
+
+type MemberCollection = {
+  id: string;
+  name: string;
+  year: number | null;
+  position: number | null; // 1-based
+};
 
 export default function SongDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -42,6 +51,7 @@ export default function SongDetailPage() {
 
   const [song, setSong] = useState<Song | null>(null);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [memberOf, setMemberOf] = useState<MemberCollection[]>([]);
   const [tab, setTab] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,10 +59,12 @@ export default function SongDetailPage() {
     async function load() {
       try {
         setError(null);
+
+        // Canción
         const s = await fetchSong(id);
         setSong(s);
 
-        // Apariciones: playlists que contengan el id
+        // Apariciones en Playlists
         const pls = await fetchPlaylists();
         const appears = pls.filter((p) =>
           Array.isArray(p.songs)
@@ -61,13 +73,30 @@ export default function SongDetailPage() {
                   typeof ref === "string"
                     ? ref
                     : ref && typeof ref === "object"
-                    ? (ref.songId ?? ref._id ?? ref.id)
+                    ? (ref.songId ?? (ref as { id?: string }).id ?? (ref as { _id?: string })._id)
                     : undefined;
                 return v === id;
               })
             : false
         );
         setPlaylists(appears);
+
+        // Colección + año + posición (para Resumen)
+        const cols = await fetchCollections();
+        const members: MemberCollection[] = cols
+          .map((c: Collection) => {
+            const match =
+              Array.isArray(c.songs) &&
+              c.songs.find((cs) => String(cs.id ?? "") === String(id));
+            if (!match) return null;
+            const release = c.releaseDate ? new Date(c.releaseDate) : null;
+            const year = release ? release.getFullYear() : null;
+            const pos =
+              typeof match.order === "number" ? match.order + 1 : null;
+            return { id: c.id, name: c.name, year, position: pos };
+          })
+          .filter((x): x is MemberCollection => x !== null);
+        setMemberOf(members);
       } catch (e: unknown) {
         setError(e instanceof Error ? e.message : "Error");
       }
@@ -83,6 +112,9 @@ export default function SongDetailPage() {
       "GLOBAL"
     );
   }, [song]);
+
+  const primaryMembership: MemberCollection | null =
+    memberOf.length > 0 ? memberOf[0] : null;
 
   return (
     <Container maxWidth="md" sx={{ py: 4 }}>
@@ -107,10 +139,19 @@ export default function SongDetailPage() {
             <Typography variant="h6">{song.title}</Typography>
             <Typography variant="body2" color="text.secondary">
               {song.mainArtist ?? "—"}
-              {song.collectionTitle ? ` · ${song.collectionTitle}` : ""}
+              {primaryMembership
+                ? ` · ${primaryMembership.name}${
+                    primaryMembership.year ? ` (${primaryMembership.year})` : ""
+                  }`
+                : ""}
             </Typography>
             <Stack direction="row" spacing={2} sx={{ mt: 1 }}>
-              <Typography variant="body2">Duración: {msToMinSec(song.duration)}</Typography>
+              <Typography variant="body2">
+                {primaryMembership?.position
+                  ? `Posición: ${primaryMembership.position}`
+                  : "Posición: —"}
+              </Typography>
+              <Typography variant="body2">Duración: {msToMinSec(song.duration ?? null)}</Typography>
               <Typography variant="body2">
                 Publicado: {song.publishedAt ? new Date(song.publishedAt).toLocaleString() : "—"}
               </Typography>
@@ -118,6 +159,7 @@ export default function SongDetailPage() {
             </Stack>
           </Box>
 
+          {/* CA 1: Pestañas */}
           <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
             <Tab label="Resumen" />
             <Tab label="Disponibilidad" />
@@ -143,11 +185,26 @@ export default function SongDetailPage() {
                   </TableRow>
                   <TableRow>
                     <TableCell>Colección</TableCell>
-                    <TableCell>{song.collectionTitle ?? "—"}</TableCell>
+                    <TableCell>
+                      {primaryMembership ? (
+                        <>
+                          <Link href={`/admin/catalog/collections/${primaryMembership.id}`}>
+                            {primaryMembership.name}
+                          </Link>
+                          {primaryMembership.year ? ` (${primaryMembership.year})` : ""}
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell>Posición</TableCell>
+                    <TableCell>{primaryMembership?.position ?? "—"}</TableCell>
                   </TableRow>
                   <TableRow>
                     <TableCell>Duración</TableCell>
-                    <TableCell>{msToMinSec(song.duration)}</TableCell>
+                    <TableCell>{msToMinSec(song.duration ?? null)}</TableCell>
                   </TableRow>
                 </TableBody>
               </Table>
@@ -156,13 +213,12 @@ export default function SongDetailPage() {
                 <Button variant="outlined" disabled>
                   Editar metadatos
                 </Button>
-                {song.collectionTitle && (
+                {primaryMembership && (
                   <Button
                     variant="outlined"
                     component={Link}
-                    href="#"
-                    disabled
-                    title="Abrir detalle de la colección (no implementado)"
+                    href={`/admin/catalog/collections/${primaryMembership.id}`}
+                    title="Abrir detalle de la colección"
                   >
                     Abrir Colección
                   </Button>
@@ -179,19 +235,18 @@ export default function SongDetailPage() {
               </Typography>
               <EffectiveStatusChip status={status} />
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                * Vista por región/ventana no disponible aún en la API.
               </Typography>
             </Box>
           )}
 
-          {/* Apariciones */}
+          {/* Apariciones (Playlists públicas que la contienen) */}
           {tab === 2 && (
             <Box>
               <Typography variant="subtitle1" gutterBottom>
                 Aparece en
               </Typography>
               {playlists.length === 0 ? (
-                <Typography> No figura en colecciones públicas. </Typography>
+                <Typography>No figura en colecciones públicas.</Typography>
               ) : (
                 <Table size="small" sx={{ maxWidth: 700 }}>
                   <TableBody>
@@ -223,8 +278,6 @@ export default function SongDetailPage() {
           {tab === 3 && (
             <Box>
               <Typography variant="body2" color="text.secondary">
-                Solo canciones: se listarán cambios de bloqueo/admin y disponibilidad por región.
-                (Aún no disponible en la API.)
               </Typography>
             </Box>
           )}

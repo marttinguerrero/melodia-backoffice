@@ -1,4 +1,3 @@
-// src/app/admin/catalog/page.tsx
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -25,16 +24,18 @@ import {
 } from "@mui/material";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import {
-  fetchPlaylists,
   fetchSongs,
+  fetchPlaylists,
+  fetchCollections,
   effectiveStatus,
   type EffectiveStatus,
-  type Playlist,
   type Song,
+  type Playlist,
+  type Collection,
 } from "@/lib/contentApi";
 import EffectiveStatusChip from "@/app/components/EffectiveStatusChip";
 
-type Kind = "song" | "playlist";
+type Kind = "song" | "playlist" | "collection";
 
 type CatalogRow = {
   id: string;
@@ -50,7 +51,7 @@ export default function CatalogPage() {
   const [rows, setRows] = useState<CatalogRow[]>([]);
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<"all" | Kind>("all");
-  const [status, setStatus] = useState<"all" | EffectiveStatus>("all");
+  const [status, setStatus] = useState<"all" | "Publicado" | "Programado">("all");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -59,15 +60,19 @@ export default function CatalogPage() {
       setBusy(true);
       setError(null);
       try {
-        const [songs, playlists] = await Promise.all([fetchSongs(), fetchPlaylists()]);
+        const [songs, playlists, collections] = await Promise.all([
+          fetchSongs(),
+          fetchPlaylists(),
+          fetchCollections(),
+        ]);
         const now = new Date();
 
         const songRows: CatalogRow[] = songs.map((s: Song) => ({
           id: s.id,
           kind: "song",
           title: s.title,
-          mainArtist: s.mainArtist,
-          collection: s.collectionTitle,
+          mainArtist: s.mainArtist ?? undefined,
+          collection: s.collectionTitle ?? undefined,
           publishedAt: s.publishedAt ?? null,
           effectiveStatus: effectiveStatus(
             { publishedAt: s.publishedAt ?? null, isPublished: true },
@@ -80,7 +85,7 @@ export default function CatalogPage() {
           id: p.id,
           kind: "playlist",
           title: p.title,
-          mainArtist: p.ownerName,
+          mainArtist: p.ownerName ?? undefined,
           collection: undefined,
           publishedAt: p.publishedAt ?? null,
           effectiveStatus: effectiveStatus(
@@ -90,7 +95,21 @@ export default function CatalogPage() {
           ),
         }));
 
-        setRows([...songRows, ...playlistRows]);
+        const collectionRows: CatalogRow[] = collections.map((c: Collection) => ({
+          id: c.id,
+          kind: "collection",
+          title: c.name,
+          mainArtist: c.artistName ?? undefined,
+          collection: undefined,
+          publishedAt: c.releaseDate ?? null,
+          effectiveStatus: effectiveStatus(
+            { publishedAt: c.releaseDate ?? null, isPublished: true },
+            now,
+            "GLOBAL"
+          ),
+        }));
+
+        setRows([...songRows, ...playlistRows, ...collectionRows]);
       } catch (e: unknown) {
         setError(e instanceof Error ? e.message : "Error");
       } finally {
@@ -106,19 +125,16 @@ export default function CatalogPage() {
       if (kind !== "all" && r.kind !== kind) return false;
       if (status !== "all" && r.effectiveStatus !== status) return false;
       if (!needle) return true;
-      const hay =
-        `${r.title} ${r.mainArtist ?? ""} ${r.collection ?? ""}`.toLowerCase();
+      const hay = `${r.title} ${r.mainArtist ?? ""} ${r.collection ?? ""}`.toLowerCase();
       return hay.includes(needle);
     });
   }, [rows, q, kind, status]);
 
   function onChangeKind(ev: SelectChangeEvent<"all" | Kind>) {
-    const v = ev.target.value as "all" | Kind;
-    setKind(v);
+    setKind(ev.target.value as "all" | Kind);
   }
-  function onChangeStatus(ev: SelectChangeEvent<"all" | EffectiveStatus>) {
-    const v = ev.target.value as "all" | EffectiveStatus;
-    setStatus(v);
+  function onChangeStatus(ev: SelectChangeEvent<"all" | "Publicado" | "Programado">) {
+    setStatus(ev.target.value as "all" | "Publicado" | "Programado");
   }
 
   function highlight(text: string, needle: string) {
@@ -127,23 +143,18 @@ export default function CatalogPage() {
     const n = needle.toLowerCase();
     const idx = low.indexOf(n);
     if (idx === -1) return <>{text}</>;
-    const a = text.slice(0, idx);
-    const b = text.slice(idx, idx + n.length);
-    const c = text.slice(idx + n.length);
     return (
       <>
-        {a}
-        <mark>{b}</mark>
-        {c}
+        {text.slice(0, idx)}
+        <mark>{text.slice(idx, idx + n.length)}</mark>
+        {text.slice(idx + n.length)}
       </>
     );
   }
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
-      <Typography variant="h5" gutterBottom>
-        Catálogo
-      </Typography>
+      <Typography variant="h5" gutterBottom>Catálogo</Typography>
 
       <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }}>
         <TextField
@@ -161,15 +172,11 @@ export default function CatalogPage() {
         />
         <FormControl size="small" sx={{ minWidth: 160 }}>
           <InputLabel id="kind-label">Tipo</InputLabel>
-          <Select
-            labelId="kind-label"
-            label="Tipo"
-            value={kind}
-            onChange={onChangeKind}
-          >
+          <Select labelId="kind-label" label="Tipo" value={kind} onChange={onChangeKind}>
             <MenuItem value="all">Todos</MenuItem>
             <MenuItem value="song">Canción</MenuItem>
-            <MenuItem value="playlist">Colección</MenuItem>
+            <MenuItem value="playlist">Playlist</MenuItem>
+            <MenuItem value="collection">Colección</MenuItem>
           </Select>
         </FormControl>
         <FormControl size="small" sx={{ minWidth: 180 }}>
@@ -181,19 +188,14 @@ export default function CatalogPage() {
             onChange={onChangeStatus}
           >
             <MenuItem value="all">Todos</MenuItem>
+            {/* Solo Programado/Publicado para cumplir CA3 (consumo de estado efectivo) */}
             <MenuItem value="Publicado">Publicado</MenuItem>
             <MenuItem value="Programado">Programado</MenuItem>
-            <MenuItem value="No-disponible-región">No-disponible-región</MenuItem>
-            <MenuItem value="Bloqueado-admin">Bloqueado-admin</MenuItem>
           </Select>
         </FormControl>
       </Stack>
 
-      {error && (
-        <Alert severity="error" sx={{ mb: 2 }}>
-          {error}
-        </Alert>
-      )}
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
       <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, overflow: "hidden" }}>
         <Table size="small">
@@ -219,10 +221,14 @@ export default function CatalogPage() {
               const href =
                 r.kind === "song"
                   ? `/admin/catalog/songs/${r.id}`
-                  : `/admin/catalog/playlists/${r.id}`;
+                  : r.kind === "playlist"
+                  ? `/admin/catalog/playlists/${r.id}`
+                  : `/admin/catalog/collections/${r.id}`;
               return (
                 <TableRow key={`${r.kind}-${r.id}`} hover>
-                  <TableCell>{r.kind === "song" ? "Canción" : "Colección"}</TableCell>
+                  <TableCell>
+                    {r.kind === "song" ? "Canción" : r.kind === "playlist" ? "Playlist" : "Colección"}
+                  </TableCell>
                   <TableCell>{highlight(r.title, q)}</TableCell>
                   <TableCell>{highlight(r.mainArtist ?? "—", q)}</TableCell>
                   <TableCell>
@@ -233,7 +239,7 @@ export default function CatalogPage() {
                   </TableCell>
                   <TableCell align="right">
                     <Button component={Link} href={href} size="small" variant="outlined">
-                      Ver
+                      VER
                     </Button>
                   </TableCell>
                 </TableRow>

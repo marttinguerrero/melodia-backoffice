@@ -1,3 +1,4 @@
+// src/app/admin/page.tsx
 "use client";
 
 import Link from "next/link";
@@ -12,6 +13,7 @@ import {
 } from "@mui/material";
 import CollectionsBookmarkRoundedIcon from "@mui/icons-material/CollectionsBookmarkRounded";
 import GroupRoundedIcon from "@mui/icons-material/GroupRounded";
+import InsightsRoundedIcon from "@mui/icons-material/InsightsRounded";
 
 export default function AdminIndexPage() {
   return (
@@ -24,7 +26,9 @@ export default function AdminIndexPage() {
           Elegí un módulo para continuar.
         </Typography>
 
+        {/* Contenedor principal de tarjetas */}
         <Stack spacing={3} sx={{ mt: 2 }}>
+          {/* Catálogo */}
           <Card variant="outlined">
             <CardContent>
               <Stack spacing={2}>
@@ -47,6 +51,30 @@ export default function AdminIndexPage() {
             </CardContent>
           </Card>
 
+          {/* Métricas de usuario */}
+          <Card variant="outlined">
+            <CardContent>
+              <Stack spacing={2}>
+                <Stack direction="row" alignItems="center" spacing={1}>
+                  <InsightsRoundedIcon />
+                  <Typography variant="h6">Métricas de usuario</Typography>
+                </Stack>
+                <Typography variant="body2" color="text.secondary">
+                  Uso, crecimiento y retención del producto (tiempo real + filtros).
+                </Typography>
+                <Button
+                  fullWidth
+                  variant="outlined"
+                  component={Link}
+                  href="/admin/metrics"
+                >
+                  Ver métricas
+                </Button>
+              </Stack>
+            </CardContent>
+          </Card>
+
+          {/* Usuarios */}
           <Card variant="outlined">
             <CardContent>
               <Stack spacing={2}>

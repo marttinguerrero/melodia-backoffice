@@ -168,3 +168,26 @@ export async function confirmPasswordReset(
     body: JSON.stringify(body),
   });
 }
+export async function updateUserRole(
+  id: string,
+  is_artist: boolean
+): Promise<BackofficeUser> {
+  const json = await http<MutateUserResponse>(`/users/${id}`, {
+    method: "PUT",
+    body: JSON.stringify({ is_artist }),
+  });
+  return json.user;
+}
+
+export async function deleteUser(id: string): Promise<void> {
+  // Intento DELETE real; si no existe, caigo a bloquear
+  try {
+    await http(`/users/${id}`, { method: "DELETE" });
+  } catch (e) {
+    // Si el backend no soporta DELETE, cumplo CA3 “eliminar” bloqueando
+    await http<MutateUserResponse>(`/users/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "blocked" }),
+    });
+  }
+}

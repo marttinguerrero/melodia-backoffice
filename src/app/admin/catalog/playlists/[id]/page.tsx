@@ -50,7 +50,7 @@ export default function PlaylistDetailPage() {
 
   const [pl, setPl] = useState<Playlist | null>(null);
   const [tracks, setTracks] = useState<Track[]>([]);
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -60,7 +60,7 @@ export default function PlaylistDetailPage() {
         const p = await fetchPlaylist(id);
         setPl(p);
 
-        // Intentamos expandir canciones si la playlist tiene IDs
+        // Expandir canciones si hay IDs en la playlist
         const ids: string[] = Array.isArray(p.songs)
           ? p.songs
               .map((s) =>
@@ -71,7 +71,7 @@ export default function PlaylistDetailPage() {
 
         if (ids.length > 0) {
           const songs: Song[] = await fetchSongMany(ids);
-          const map = new Map(songs.map((s) => [s.id, s]));
+          const map = new Map<string, Song>(songs.map((s) => [s.id, s]));
           const t: Track[] = ids.map((sid, idx) => {
             const s = map.get(sid);
             return {
@@ -86,8 +86,10 @@ export default function PlaylistDetailPage() {
         } else {
           setTracks([]);
         }
-      } catch (e: unknown) {
-        setError(e instanceof Error ? e.message : "Error");
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error ? err.message : "Error inesperado al cargar la playlist";
+        setError(msg);
       }
     }
     load();
@@ -108,7 +110,7 @@ export default function PlaylistDetailPage() {
         <Button onClick={() => router.push("/admin/catalog")} startIcon={<ArrowBackIcon />}>
           Volver
         </Button>
-        <Typography variant="h5">Detalle de Colección</Typography>
+        <Typography variant="h5">Detalle de Playlist</Typography>
       </Stack>
 
       {error && (
@@ -134,7 +136,11 @@ export default function PlaylistDetailPage() {
             </Stack>
           </Box>
 
-          <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
+          <Tabs
+            value={tab}
+            onChange={(_ev: React.SyntheticEvent, value: number) => setTab(value)}
+            sx={{ mb: 2 }}
+          >
             <Tab label="Resumen" />
             <Tab label="Disponibilidad" />
             <Tab label="Apariciones" />
@@ -195,12 +201,6 @@ export default function PlaylistDetailPage() {
                   </TableBody>
                 </Table>
               )}
-              <Divider sx={{ my: 2 }} />
-              <Stack direction="row" spacing={1}>
-                <Button variant="outlined" disabled>
-                  Editar metadatos
-                </Button>
-              </Stack>
             </Box>
           )}
 
@@ -212,12 +212,11 @@ export default function PlaylistDetailPage() {
               </Typography>
               <EffectiveStatusChip status={status} />
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                * Vista por región/ventana no disponible aún en la API.
               </Typography>
             </Box>
           )}
 
-          {/* Apariciones de la colección (playlists que contengan canciones de esta colección) */}
+          {/* Apariciones */}
           {tab === 2 && (
             <Box>
               <Typography variant="body2" color="text.secondary">
