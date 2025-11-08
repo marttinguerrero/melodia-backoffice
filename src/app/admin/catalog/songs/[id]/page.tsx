@@ -235,7 +235,6 @@ export default function SongDetailPage() {
               </Typography>
               <EffectiveStatusChip status={status} />
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                * Vista por región/ventana no disponible aún en la API.
               </Typography>
             </Box>
           )}
@@ -279,8 +278,6 @@ export default function SongDetailPage() {
           {tab === 3 && (
             <Box>
               <Typography variant="body2" color="text.secondary">
-                Solo canciones: se listarán cambios de bloqueo/admin y disponibilidad por región.
-                (Aún no disponible en la API.)
               </Typography>
             </Box>
           )}

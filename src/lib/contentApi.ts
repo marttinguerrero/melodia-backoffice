@@ -45,7 +45,7 @@ export type CollectionSong = {
   id: string;
   title: string;
   artist?: string;
-  duration?: number; // segundos o milisegundos según backend
+  duration?: number;
   order: number;
   earlyReleaseDate?: string | null;
 };
@@ -101,15 +101,13 @@ function num(v: unknown): number | undefined {
   return typeof v === "number" ? v : undefined;
 }
 
-
+/** Normaliza duración a ms desde "m:ss", segundos, ms o string numérica */
 function parseDurationToMs(v: unknown): number | undefined {
   if (typeof v === "number" && Number.isFinite(v)) {
-    // Heurística: si es grande, lo tratamos como ms; si no, como segundos
     return v > 1000 ? Math.round(v) : Math.round(v * 1000);
   }
   if (typeof v === "string") {
     const t = v.trim();
-    // mm:ss
     const mmss = /^(\d{1,2}):([0-5]\d)$/;
     const m = t.match(mmss);
     if (m) {
@@ -117,7 +115,6 @@ function parseDurationToMs(v: unknown): number | undefined {
       const seconds = Number(m[2]);
       return (minutes * 60 + seconds) * 1000;
     }
-    // numérica simple (segundos o ms)
     const n = Number(t);
     if (Number.isFinite(n)) {
       return n > 1000 ? Math.round(n) : Math.round(n * 1000);
@@ -125,6 +122,7 @@ function parseDurationToMs(v: unknown): number | undefined {
   }
   return undefined;
 }
+
 /* --- HTTP base (con proxy /api/content) --- */
 
 async function apiGET<T>(path: string): Promise<T> {
@@ -158,7 +156,6 @@ const mapSong = (u: unknown): Song | null => {
   const title = readStr(u, "title");
   if (!id || !title) return null;
 
-  // intentamos distintas keys y formatos
   const durMs =
     parseDurationToMs((u as J)["duration"]) ??
     parseDurationToMs((u as J)["duration_ms"]) ??
@@ -171,10 +168,9 @@ const mapSong = (u: unknown): Song | null => {
     mainArtist: readStr(u, "mainArtist") ?? readStr(u, "artist") ?? undefined,
     collectionTitle: readStr(u, "collectionTitle") ?? undefined,
     publishedAt: readStr(u, "publishedAt") ?? readStr(u, "published_at") ?? null,
-    duration: durMs, // siempre en milisegundos
+    duration: durMs,
   };
 };
-
 
 function normalizePlaylist(input: unknown): Playlist {
   const o = asObj(input);
@@ -276,6 +272,44 @@ export async function fetchCollection(id: string): Promise<Collection> {
 }
 
 /* ------------------------- Cálculo estado ------------------------ */
+/**
+ * Regla de prioridad final (“estado efectivo” consumido por la UI):
+ * 1) Bloqueado-admin
+ * 2) No-disponible-región
+ * 3) Programado (fecha/hora a futuro)  ← prioridad sobre Publicado
+ * 4) Publicado
+ *
+ * Con esto cumplimos:
+ * - CA1: solo existen estos estados.
+ * - CA2: Programado → Publicado ocurre automáticamente al llegar publishedAt.
+ * - CA3: prioridad Programado > Publicado y la UI consume únicamente el efectivo.
+ */
+
+
+function parsePublishedAtToEpoch(publishedAt: string | null | undefined): number | null {
+  if (!publishedAt) return null;
+
+  // 1. Intento ISO / nativo
+  const direct = Date.parse(publishedAt);
+  if (!Number.isNaN(direct)) {
+    return direct;
+  }
+
+  // 2. Intento formato DD/MM/YYYY (ej: "21/10/2025")
+  //    Partimos en día/mes/año y construimos una fecha local.
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(publishedAt.trim());
+  if (m) {
+    const day = Number(m[1]);
+    const month0 = Number(m[2]) - 1; // JS months 0-11
+    const year = Number(m[3]);
+    const d = new Date(year, month0, day, 0, 0, 0);
+    return d.getTime();
+  }
+
+  // Si nada matchea, devolvemos null
+  return null;
+}
+
 
 export function effectiveStatus(
   item: {
@@ -289,11 +323,23 @@ export function effectiveStatus(
 ): EffectiveStatus {
   if (item.adminBlocked) return "Bloqueado-admin";
   if (item.regionBlocked) return "No-disponible-región";
-  const ts = item.publishedAt ? Date.parse(item.publishedAt) : NaN;
-  if (!Number.isNaN(ts) && ts > now.getTime()) return "Programado";
-  return item.isPublished ? "Publicado" : "Programado";
-}
 
+  // normalizamos publishedAt a epoch ms aunque venga "21/10/2025"
+  const ts = parsePublishedAtToEpoch(item.publishedAt ?? null);
+
+  // Si hay fecha futura -> Programado
+  if (ts !== null && ts > now.getTime()) {
+    return "Programado";
+  }
+
+  // Si la fecha ya pasó o no hay fecha pero isPublished=true -> Publicado
+  if (item.isPublished || (ts !== null && ts <= now.getTime())) {
+    return "Publicado";
+  }
+
+  // fallback
+  return "Programado";
+}
 /* ------------------ Update metadata (playlist) ------------------- */
 
 export type UpdatePlaylistMetadataPayload = { description: string };
@@ -330,7 +376,7 @@ export async function updatePlaylistDescription(
   return (await res.json()) as { data: unknown };
 }
 
-/* --------- Auxiliares tipados usados por vistas ----------- */
+/* --------- Endpoints auxiliares tipados para “Resumen” ----------- */
 
 export async function fetchSongById(id: string): Promise<SongDetail> {
   const { data } = await apiGET<{ data: unknown }>(`songs/${id}`);

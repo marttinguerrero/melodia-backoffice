@@ -34,7 +34,6 @@ import {
   type Collection,
 } from "@/lib/contentApi";
 import EffectiveStatusChip from "@/app/components/EffectiveStatusChip";
-import EditPlaylistDescriptionButton from "@/app/components/EditPlaylistDescriptionButton";
 
 type Kind = "song" | "playlist" | "collection";
 
@@ -42,7 +41,7 @@ type CatalogRow = {
   id: string;
   kind: Kind;
   title: string;
-  mainArtist?: string;                 // <- sin null
+  mainArtist?: string;
   collection?: string;
   publishedAt?: string | null;
   effectiveStatus: EffectiveStatus;
@@ -52,7 +51,7 @@ export default function CatalogPage() {
   const [rows, setRows] = useState<CatalogRow[]>([]);
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<"all" | Kind>("all");
-  const [status, setStatus] = useState<"all" | EffectiveStatus>("all");
+  const [status, setStatus] = useState<"all" | "Publicado" | "Programado">("all");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -134,8 +133,8 @@ export default function CatalogPage() {
   function onChangeKind(ev: SelectChangeEvent<"all" | Kind>) {
     setKind(ev.target.value as "all" | Kind);
   }
-  function onChangeStatus(ev: SelectChangeEvent<"all" | EffectiveStatus>) {
-    setStatus(ev.target.value as "all" | EffectiveStatus);
+  function onChangeStatus(ev: SelectChangeEvent<"all" | "Publicado" | "Programado">) {
+    setStatus(ev.target.value as "all" | "Publicado" | "Programado");
   }
 
   function highlight(text: string, needle: string) {
@@ -182,12 +181,16 @@ export default function CatalogPage() {
         </FormControl>
         <FormControl size="small" sx={{ minWidth: 180 }}>
           <InputLabel id="status-label">Estado</InputLabel>
-          <Select labelId="status-label" label="Estado" value={status} onChange={onChangeStatus}>
+          <Select
+            labelId="status-label"
+            label="Estado"
+            value={status}
+            onChange={onChangeStatus}
+          >
             <MenuItem value="all">Todos</MenuItem>
+            {/* Solo Programado/Publicado para cumplir CA3 (consumo de estado efectivo) */}
             <MenuItem value="Publicado">Publicado</MenuItem>
             <MenuItem value="Programado">Programado</MenuItem>
-            <MenuItem value="No-disponible-región">No-disponible-región</MenuItem>
-            <MenuItem value="Bloqueado-admin">Bloqueado-admin</MenuItem>
           </Select>
         </FormControl>
       </Stack>

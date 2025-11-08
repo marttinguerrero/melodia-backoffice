@@ -27,24 +27,45 @@ import {
   Typography,
   Stack,
   Paper,
+  Tooltip,
 } from "@mui/material";
+
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
 import BlockRoundedIcon from "@mui/icons-material/BlockRounded";
 import LockOpenRoundedIcon from "@mui/icons-material/LockOpenRounded";
+import SwapHorizRoundedIcon from "@mui/icons-material/SwapHorizRounded";
+import DeleteForeverRoundedIcon from "@mui/icons-material/DeleteForeverRounded";
 
 import {
   type BackofficeUser,
   type UserStatus,
   fetchUsers,
   isBlocked,
+  // ⬇️ estos dos deben estar exportados por tu lib (ver nota)
+  updateUserRole,
+  deleteUser,
+  // el que ya usabas para bloquear/desbloquear
   toggleUserStatus,
 } from "@/lib/backofficeApi";
+
+/* ---------------------------------- tipos ---------------------------------- */
 
 type ConfirmState = {
   open: boolean;
   user: BackofficeUser | null;
-  nextStatus: UserStatus | null;
+  nextStatus: UserStatus | null; // para bloquear/activar
+};
+
+type ConfirmRoleState = {
+  open: boolean;
+  user: BackofficeUser | null;
+  nextIsArtist: boolean | null;
+};
+
+type ConfirmDeleteState = {
+  open: boolean;
+  user: BackofficeUser | null;
 };
 
 type SnackState = {
@@ -53,20 +74,37 @@ type SnackState = {
   severity: "success" | "error" | "info" | "warning";
 };
 
+/* --------------------------------- página ---------------------------------- */
+
 export default function UsersPage() {
   const [users, setUsers] = useState<BackofficeUser[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [q, setQ] = useState<string>("");
+
+  // dialogs
   const [confirm, setConfirm] = useState<ConfirmState>({
     open: false,
     user: null,
     nextStatus: null,
   });
+  const [confirmRole, setConfirmRole] = useState<ConfirmRoleState>({
+    open: false,
+    user: null,
+    nextIsArtist: null,
+  });
+  const [confirmDelete, setConfirmDelete] = useState<ConfirmDeleteState>({
+    open: false,
+    user: null,
+  });
+
+  // snackbar
   const [snack, setSnack] = useState<SnackState>({
     open: false,
     message: "",
     severity: "success",
   });
+
+  /* ------------------------------- lifecycle ------------------------------- */
 
   useEffect(() => {
     const run = async () => {
@@ -83,6 +121,8 @@ export default function UsersPage() {
     };
     run();
   }, []);
+
+  /* -------------------------------- filtros -------------------------------- */
 
   const filtered: BackofficeUser[] = useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -102,22 +142,20 @@ export default function UsersPage() {
     });
   }, [users, q]);
 
+  /* ----------------------- bloquear / desbloquear -------------------------- */
+
   function openConfirm(u: BackofficeUser) {
     const next: UserStatus = isBlocked(u) ? "active" : "blocked";
     setConfirm({ open: true, user: u, nextStatus: next });
   }
-
   function closeConfirm() {
     setConfirm({ open: false, user: null, nextStatus: null });
   }
-
   async function onConfirmToggle() {
     if (!confirm.user || !confirm.nextStatus) return;
     try {
       const updated = await toggleUserStatus(confirm.user);
-      setUsers((prev) =>
-        prev.map((u) => (u.id === updated.id ? updated : u))
-      );
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
       setSnack({
         open: true,
         severity: "success",
@@ -133,6 +171,64 @@ export default function UsersPage() {
       closeConfirm();
     }
   }
+
+  /* ------------------------------ cambiar rol ------------------------------ */
+
+  function openConfirmRole(u: BackofficeUser) {
+    setConfirmRole({
+      open: true,
+      user: u,
+      nextIsArtist: !u.is_artist,
+    });
+  }
+  function closeConfirmRole() {
+    setConfirmRole({ open: false, user: null, nextIsArtist: null });
+  }
+  async function onConfirmRole() {
+    if (!confirmRole.user || confirmRole.nextIsArtist === null) return;
+    try {
+      const updated = await updateUserRole(confirmRole.user.id, confirmRole.nextIsArtist);
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setSnack({
+        open: true,
+        severity: "success",
+        message: `Rol actualizado: ${updated.username} ahora es ${updated.is_artist ? "Artista" : "Oyente"}`,
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "No se pudo cambiar el rol";
+      setSnack({ open: true, severity: "error", message: msg });
+    } finally {
+      closeConfirmRole();
+    }
+  }
+
+  /* ------------------------------- eliminar ------------------------------- */
+
+  function openConfirmDelete(u: BackofficeUser) {
+    setConfirmDelete({ open: true, user: u });
+  }
+  function closeConfirmDelete() {
+    setConfirmDelete({ open: false, user: null });
+  }
+  async function onConfirmDelete() {
+    if (!confirmDelete.user) return;
+    try {
+      await deleteUser(confirmDelete.user.id);
+      setUsers((prev) => prev.filter((u) => u.id !== confirmDelete.user!.id));
+      setSnack({
+        open: true,
+        severity: "success",
+        message: `Usuario ${confirmDelete.user.username} eliminado`,
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "No se pudo eliminar";
+      setSnack({ open: true, severity: "error", message: msg });
+    } finally {
+      closeConfirmDelete();
+    }
+  }
+
+  /* --------------------------------- render -------------------------------- */
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
@@ -196,7 +292,14 @@ export default function UsersPage() {
                   <TableCell>{fullName}</TableCell>
                   <TableCell>{u.username}</TableCell>
                   <TableCell>{u.email}</TableCell>
-                  <TableCell>{u.is_artist ? "Artista" : "Oyente"}</TableCell>
+                  <TableCell>
+                    <Chip
+                      size="small"
+                      label={u.is_artist ? "Artista" : "Oyente"}
+                      color={u.is_artist ? "primary" : "default"}
+                      variant={u.is_artist ? "filled" : "outlined"}
+                    />
+                  </TableCell>
                   <TableCell>
                     <Chip
                       label={isBlocked(u) ? "Bloqueado" : "Activo"}
@@ -207,28 +310,52 @@ export default function UsersPage() {
                   </TableCell>
                   <TableCell align="right">
                     <Stack direction="row" spacing={1} justifyContent="end">
-                      {/* VER: usar el UUID string tal cual */}
-                      <IconButton
-                        component={Link}
-                        href={`/admin/users/${encodeURIComponent(u.id)}`}
-                        size="small"
-                        aria-label="Ver"
-                      >
-                        <VisibilityRoundedIcon fontSize="small" />
-                      </IconButton>
+                      <Tooltip title="Ver">
+                        <IconButton
+                          component={Link}
+                          href={`/admin/users/${encodeURIComponent(u.id)}`}
+                          size="small"
+                          aria-label="Ver"
+                        >
+                          <VisibilityRoundedIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
 
-                      <IconButton
-                        color={isBlocked(u) ? "success" : "error"}
-                        size="small"
-                        aria-label={isBlocked(u) ? "Desbloquear" : "Bloquear"}
-                        onClick={() => openConfirm(u)}
-                      >
-                        {isBlocked(u) ? (
-                          <LockOpenRoundedIcon fontSize="small" />
-                        ) : (
-                          <BlockRoundedIcon fontSize="small" />
-                        )}
-                      </IconButton>
+                      <Tooltip title={u.is_artist ? "Pasar a Oyente" : "Pasar a Artista"}>
+                        <IconButton
+                          size="small"
+                          aria-label="Cambiar rol"
+                          onClick={() => openConfirmRole(u)}
+                        >
+                          <SwapHorizRoundedIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+
+                      <Tooltip title={isBlocked(u) ? "Desbloquear" : "Bloquear"}>
+                        <IconButton
+                          color={isBlocked(u) ? "success" : "error"}
+                          size="small"
+                          aria-label={isBlocked(u) ? "Desbloquear" : "Bloquear"}
+                          onClick={() => openConfirm(u)}
+                        >
+                          {isBlocked(u) ? (
+                            <LockOpenRoundedIcon fontSize="small" />
+                          ) : (
+                            <BlockRoundedIcon fontSize="small" />
+                          )}
+                        </IconButton>
+                      </Tooltip>
+
+                      <Tooltip title="Eliminar">
+                        <IconButton
+                          color="error"
+                          size="small"
+                          aria-label="Eliminar"
+                          onClick={() => openConfirmDelete(u)}
+                        >
+                          <DeleteForeverRoundedIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
                     </Stack>
                   </TableCell>
                 </TableRow>
@@ -254,7 +381,7 @@ export default function UsersPage() {
         </Table>
       </TableContainer>
 
-      {/* Confirmación bloqueo/desbloqueo */}
+      {/* Dialog: bloquear / activar */}
       <Dialog open={confirm.open} onClose={closeConfirm}>
         <DialogTitle>
           {confirm.nextStatus === "blocked" ? "Bloquear usuario" : "Activar usuario"}
@@ -280,7 +407,45 @@ export default function UsersPage() {
         </DialogActions>
       </Dialog>
 
-      {/* Snackbar de resultado */}
+      {/* Dialog: cambiar rol */}
+      <Dialog open={confirmRole.open} onClose={closeConfirmRole}>
+        <DialogTitle>Cambiar rol</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {confirmRole.user
+              ? `¿Confirmás cambiar el rol de “${confirmRole.user.username}” a ${
+                  confirmRole.nextIsArtist ? "Artista" : "Oyente"
+                }?`
+              : null}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={closeConfirmRole}>Cancelar</Button>
+          <Button variant="contained" onClick={onConfirmRole}>
+            Confirmar
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Dialog: eliminar */}
+      <Dialog open={confirmDelete.open} onClose={closeConfirmDelete}>
+        <DialogTitle>Eliminar usuario</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {confirmDelete.user
+              ? `¿Eliminar definitivamente a “${confirmDelete.user.username}”? Esta acción no se puede deshacer.`
+              : null}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={closeConfirmDelete}>Cancelar</Button>
+          <Button variant="contained" color="error" onClick={onConfirmDelete}>
+            Eliminar
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Snackbar */}
       <Snackbar
         open={snack.open}
         autoHideDuration={2600}

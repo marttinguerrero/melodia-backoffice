@@ -212,7 +212,6 @@ export default function PlaylistDetailPage() {
               </Typography>
               <EffectiveStatusChip status={status} />
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                * Vista por región/ventana no disponible aún en la API.
               </Typography>
             </Box>
           )}
