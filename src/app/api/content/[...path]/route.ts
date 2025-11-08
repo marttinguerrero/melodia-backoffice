@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 const BASE =
   process.env.CONTENT_API_BASE_URL ??
   process.env.NEXT_PUBLIC_CONTENT_API_BASE ??
-  "https://x9zwj5kon6.execute-api.us-east-2.amazonaws.com/";
+  "https://x9zwj5kon6.execute-api.us-east-2.amazonaws.com/content-api";
 
 export const runtime = "nodejs";
 
