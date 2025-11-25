@@ -16,8 +16,8 @@ export type EffectiveStatus =
 export type Song = {
   id: string;
   title: string;
-  mainArtist?: string;          // sin null en el tipo
-  duration?: number;            // milisegundos si aplica
+  mainArtist?: string; // sin null en el tipo
+  duration?: number; // milisegundos si aplica
   collectionTitle?: string;
   publishedAt?: string | null;
 };
@@ -59,7 +59,21 @@ export type Collection = {
   genre?: string;
   coverUrl?: string;
   createdAt?: string;
+
+  // fecha/hora de lanzamiento
   releaseDate?: string | null;
+
+  // ventana no-disponible
+  noDisponibleDesde?: string | null;
+  noDisponibleHasta?: string | null;
+
+  availableCountries?: string[];         // calculado en backend
+  availableInCountries?: string[] | null;     // lista “whitelist” original (si la usás)
+  notAvailableInCountries?: string[] | null; 
+
+  // estado efectivo según reglas del backend (opcional)
+  effectiveStatus?: EffectiveStatus;
+
   credits?: unknown[];
   songs: CollectionSong[];
 };
@@ -71,7 +85,12 @@ export type CollectionWithSongs = {
   type: "album" | "single" | "ep" | "playlist" | string;
   coverUrl?: string | null;
   releaseDate?: string | null;
-  songs: { id: string; title: string; duration?: number | string; order: number }[];
+  songs: {
+    id: string;
+    title: string;
+    duration?: number | string;
+    order: number;
+  }[];
 };
 
 /* --------------------------- Utilidades -------------------------- */
@@ -123,11 +142,38 @@ function parseDurationToMs(v: unknown): number | undefined {
   return undefined;
 }
 
+/**
+ * El backend usa strings tipo "publicado", "programado",
+ * "no-disponible-region", "bloqueado-admin".
+ * Acá los normalizamos a nuestro union con mayúsculas y tilde.
+ */
+function normalizeEffectiveStatus(
+  raw?: string | null
+): EffectiveStatus | undefined {
+  if (!raw) return undefined;
+  const v = raw.toLowerCase();
+  switch (v) {
+    case "publicado":
+      return "Publicado";
+    case "programado":
+      return "Programado";
+    case "no-disponible-region":
+    case "no-disponible-región":
+      return "No-disponible-región";
+    case "bloqueado-admin":
+      return "Bloqueado-admin";
+    default:
+      return undefined;
+  }
+}
+
 /* --- HTTP base (con proxy /api/content) --- */
 
 async function apiGET<T>(path: string): Promise<T> {
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-  const r = await fetch(`${basePath}/api/content/${path}`, { cache: "no-store" });
+  const r = await fetch(`${basePath}/api/content/${path}`, {
+    cache: "no-store",
+  });
   if (!r.ok) {
     const txt = await r.text().catch(() => "");
     throw new Error(`HTTP ${r.status}${txt ? `: ${txt}` : ""}`);
@@ -196,7 +242,8 @@ function normalizeCollectionSong(input: unknown, idx: number): CollectionSong {
     artist: str(o["artist"]),
     duration: num(o["duration"]),
     order: typeof o["order"] === "number" ? (o["order"] as number) : idx,
-    earlyReleaseDate: str(o["earlyReleaseDate"]) ?? str(o["early_release_date"]) ?? null,
+    earlyReleaseDate:
+      str(o["earlyReleaseDate"]) ?? str(o["early_release_date"]) ?? null,
   };
 }
 
@@ -204,6 +251,7 @@ function normalizeCollection(input: unknown): Collection {
   const o = asObj(input);
   const id = str(o["id"]) ?? str(o["_id"]) ?? "";
   const songsArr = Array.isArray(o["songs"]) ? (o["songs"] as unknown[]) : [];
+
   return {
     id,
     name: str(o["name"]) ?? "(sin nombre)",
@@ -213,28 +261,163 @@ function normalizeCollection(input: unknown): Collection {
     genre: str(o["genre"]),
     coverUrl: str(o["coverUrl"]),
     createdAt: str(o["createdAt"]),
+
     releaseDate: str(o["releaseDate"]) ?? null,
+    noDisponibleDesde: str(o["noDisponibleDesde"]) ?? null,
+    noDisponibleHasta: str(o["noDisponibleHasta"]) ?? null,
+
+    // NUEVO: países
+    availableCountries: Array.isArray(o["availableCountries"])
+      ? (o["availableCountries"] as unknown[]).map(String)
+      : [],
+    availableInCountries: Array.isArray(o["availableInCountries"])
+      ? (o["availableInCountries"] as unknown[]).map(String)
+      : null,
+    notAvailableInCountries: Array.isArray(o["notAvailableInCountries"])
+      ? (o["notAvailableInCountries"] as unknown[]).map(String)
+      : null,
+
+
     credits: Array.isArray(o["credits"]) ? o["credits"] : [],
     songs: songsArr.map((s, i) => normalizeCollectionSong(s, i)),
   };
 }
 
-/* ----------------------------- Fetch ----------------------------- */
+/* ------------ parse robusto para fechas (helper común) ----------- */
 
+function parseDateTimeFlexible(value?: string | null): number | null {
+  if (!value) return null;
+  const raw = value.trim();
+  if (!raw) return null;
+
+  // 1) Intento directo
+  let ts = Date.parse(raw);
+  if (!Number.isNaN(ts)) return ts;
+
+  // 2) "YYYY-MM-DD HH:mm:ss" -> "YYYY-MM-DDTHH:mm:ss"
+  const isoSpace = /^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}(:\d{2})?)/.exec(raw);
+  if (isoSpace) {
+    ts = Date.parse(`${isoSpace[1]}T${isoSpace[2]}`);
+    if (!Number.isNaN(ts)) return ts;
+  }
+
+  // 3) Sólo fecha "YYYY-MM-DD"
+  const isoDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (isoDate) {
+    const year = Number(isoDate[1]);
+    const month0 = Number(isoDate[2]) - 1;
+    const day = Number(isoDate[3]);
+    return new Date(year, month0, day, 0, 0, 0).getTime();
+  }
+
+  // 4) "DD/MM/YYYY" (ignoramos hora)
+  const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(raw);
+  if (dmy) {
+    const day = Number(dmy[1]);
+    const month0 = Number(dmy[2]) - 1;
+    const year = Number(dmy[3]);
+    return new Date(year, month0, day, 0, 0, 0).getTime();
+  }
+
+  return null;
+}
+
+/* ------------------------- Cálculo estado ------------------------ */
+export function collectionEffectiveStatus(
+  col: Collection,
+  now: Date = new Date()
+): EffectiveStatus {
+  const nowTs = now.getTime();
+
+  const relTs  = parseDateTimeFlexible(col.releaseDate ?? null);
+  const fromTs = parseDateTimeFlexible(col.noDisponibleDesde ?? null);
+  const toTs   = parseDateTimeFlexible(col.noDisponibleHasta ?? null);
+
+  const hasRel  = relTs !== null;
+  const hasFrom = fromTs !== null;
+  const hasTo   = toTs !== null;
+
+  // 🚫 países bloqueados (blacklist)
+  const numNotAvail = Array.isArray(col.notAvailableInCountries)
+    ? col.notAvailableInCountries.length
+    : 0;
+  const hasGeoRestrictions = numNotAvail > 0;
+
+  // 1) Ventana global "no disponible en ningún país"
+  if (hasFrom && hasTo && fromTs! <= nowTs && nowTs <= toTs!) {
+    return "No-disponible-región";
+  }
+
+  // 2) releaseDate a futuro -> Programado (aunque tenga restricciones)
+  if (hasRel && relTs! > nowTs) {
+    return "Programado";
+  }
+
+  // 3) Ya está publicada y tiene restricciones de países
+  if (hasGeoRestrictions) {
+    return "No-disponible-región";
+  }
+
+  // 4) Publicada y sin restricciones
+  return "Publicado";
+}
+
+
+
+
+/**
+ * Esta función se usa en otras pantallas (listas) donde sólo tenemos
+ * publishedAt + flags simples. La dejamos igual pero usando el helper.
+ */
+function parsePublishedAtToEpoch(
+  publishedAt: string | null | undefined
+): number | null {
+  return parseDateTimeFlexible(publishedAt ?? null);
+}
+
+export function effectiveStatus(
+  item: {
+    publishedAt?: string | null;
+    isPublished?: boolean;
+    adminBlocked?: boolean;
+    regionBlocked?: boolean;
+  },
+  now: Date,
+  _region: string
+): EffectiveStatus {
+  if (item.adminBlocked) return "Bloqueado-admin";
+  if (item.regionBlocked) return "No-disponible-región";
+
+  const ts = parsePublishedAtToEpoch(item.publishedAt ?? null);
+
+  if (ts !== null && ts > now.getTime()) {
+    return "Programado";
+  }
+
+  if (item.isPublished || (ts !== null && ts <= now.getTime())) {
+    return "Publicado";
+  }
+
+  return "Programado";
+}
+
+/* ----------------------------- Fetch ----------------------------- */
 export async function fetchSongs(): Promise<Song[]> {
-  const data = unwrapData(await getJson(`/songs/`));
-  const list = Array.isArray(data) ? (data as unknown[]) : [];
+  const { data } = await apiGET<{ data: unknown[] }>(
+    "songs?includeUnpublished=true"
+  );
+  const list = Array.isArray(data) ? data : [];
   return list.map(mapSong).filter((s): s is Song => s !== null);
 }
 
 export async function fetchSong(id: string): Promise<Song> {
-  const data = await getJson(`/songs/${id}`);
-  const val =
-    isObj(data) && isObj((data as J).data) ? mapSong((data as J).data) : mapSong(data);
-  if (!val) throw new Error("Song not found");
-  return val;
+  const { data } = await apiGET<{ data: unknown }>(
+    `songs/${id}?includeUnpublished=true`
+  );
+  const s = mapSong(data);
+  if (!s) throw new Error("Song not found");
+  return s;
 }
-
 export async function fetchSongMany(ids: string[]): Promise<Song[]> {
   if (!ids.length) return [];
   const tasks = ids.map((songId) =>
@@ -262,84 +445,21 @@ export async function fetchPlaylist(id: string): Promise<Playlist> {
 }
 
 export async function fetchCollections(): Promise<Collection[]> {
-  const { data } = await apiGET<{ data: unknown[] }>("collections");
+  // 👉 cambio importante: para el backoffice queremos ver TODO, incluso programados
+  const { data } = await apiGET<{ data: unknown[] }>(
+    "collections?includeUnpublished=true"
+  );
   return (Array.isArray(data) ? data : []).map(normalizeCollection);
 }
 
 export async function fetchCollection(id: string): Promise<Collection> {
-  const { data } = await apiGET<{ data: unknown }>(`collections/${id}`);
+  // incluir contenido programado / no publicado también
+  const { data } = await apiGET<{ data: unknown }>(
+    `collections/${id}?includeUnpublished=true`
+  );
   return normalizeCollection(data);
 }
 
-/* ------------------------- Cálculo estado ------------------------ */
-/**
- * Regla de prioridad final (“estado efectivo” consumido por la UI):
- * 1) Bloqueado-admin
- * 2) No-disponible-región
- * 3) Programado (fecha/hora a futuro)  ← prioridad sobre Publicado
- * 4) Publicado
- *
- * Con esto cumplimos:
- * - CA1: solo existen estos estados.
- * - CA2: Programado → Publicado ocurre automáticamente al llegar publishedAt.
- * - CA3: prioridad Programado > Publicado y la UI consume únicamente el efectivo.
- */
-
-
-function parsePublishedAtToEpoch(publishedAt: string | null | undefined): number | null {
-  if (!publishedAt) return null;
-
-  // 1. Intento ISO / nativo
-  const direct = Date.parse(publishedAt);
-  if (!Number.isNaN(direct)) {
-    return direct;
-  }
-
-  // 2. Intento formato DD/MM/YYYY (ej: "21/10/2025")
-  //    Partimos en día/mes/año y construimos una fecha local.
-  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(publishedAt.trim());
-  if (m) {
-    const day = Number(m[1]);
-    const month0 = Number(m[2]) - 1; // JS months 0-11
-    const year = Number(m[3]);
-    const d = new Date(year, month0, day, 0, 0, 0);
-    return d.getTime();
-  }
-
-  // Si nada matchea, devolvemos null
-  return null;
-}
-
-
-export function effectiveStatus(
-  item: {
-    publishedAt?: string | null;
-    isPublished?: boolean;
-    adminBlocked?: boolean;
-    regionBlocked?: boolean;
-  },
-  now: Date,
-  _region: string
-): EffectiveStatus {
-  if (item.adminBlocked) return "Bloqueado-admin";
-  if (item.regionBlocked) return "No-disponible-región";
-
-  // normalizamos publishedAt a epoch ms aunque venga "21/10/2025"
-  const ts = parsePublishedAtToEpoch(item.publishedAt ?? null);
-
-  // Si hay fecha futura -> Programado
-  if (ts !== null && ts > now.getTime()) {
-    return "Programado";
-  }
-
-  // Si la fecha ya pasó o no hay fecha pero isPublished=true -> Publicado
-  if (item.isPublished || (ts !== null && ts <= now.getTime())) {
-    return "Publicado";
-  }
-
-  // fallback
-  return "Programado";
-}
 /* ------------------ Update metadata (playlist) ------------------- */
 
 export type UpdatePlaylistMetadataPayload = { description: string };
@@ -376,6 +496,12 @@ export async function updatePlaylistDescription(
   return (await res.json()) as { data: unknown };
 }
 
+export type PublicationWindowPayload = {
+  releaseDate?: string | null;
+  noDisponibleDesde?: string | null;
+  noDisponibleHasta?: string | null;
+};
+
 /* --------- Endpoints auxiliares tipados para “Resumen” ----------- */
 
 export async function fetchSongById(id: string): Promise<SongDetail> {
@@ -385,7 +511,9 @@ export async function fetchSongById(id: string): Promise<SongDetail> {
   return s;
 }
 
-export async function fetchCollectionById(id: string): Promise<CollectionWithSongs> {
+export async function fetchCollectionById(
+  id: string
+): Promise<CollectionWithSongs> {
   const { data } = await apiGET<{ data: unknown }>(`collections/${id}`);
   const c = normalizeCollection(data);
   return {
@@ -422,7 +550,9 @@ export async function fetchCollectionsContainingSong(
   cols.forEach((c) => {
     const match = (c.songs || []).find((s) => String(s.id) === String(songId));
     if (match) {
-      const year = c.releaseDate ? new Date(c.releaseDate).getFullYear() : null;
+      const year = c.releaseDate
+        ? new Date(c.releaseDate).getFullYear()
+        : null;
       appearances.push({
         id: c.id,
         name: c.name,
@@ -435,4 +565,58 @@ export async function fetchCollectionsContainingSong(
   });
 
   return appearances;
+}
+
+export async function updateCollectionPublicationWindow(
+  collectionId: string,
+  payload: PublicationWindowPayload
+): Promise<Collection> {
+  const r = await fetch(`${BASE}/collections/${collectionId}/publication-window`, {
+    method: "PUT",
+    cache: "no-store",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!r.ok) {
+    const txt = await r.text().catch(() => "");
+    throw new Error(`HTTP ${r.status}${txt ? `: ${txt}` : ""}`);
+  }
+
+  // El backend devuelve { data: collection_serialized }
+  const json = (await r.json()) as unknown;
+  const o = asObj(json);
+  const data = o["data"];
+  return normalizeCollection(data);
+}
+
+export type UpdateCollectionGeoPayload = {
+  availableInCountries?: string[] | null;
+  notAvailableInCountries?: string[] | null;
+};
+
+export async function updateCollectionGeo(
+  collectionId: string,
+  payload: UpdateCollectionGeoPayload
+): Promise<Collection> {
+  const r = await fetch(`${BASE}/collections/${collectionId}`, {
+    method: "PUT",
+    cache: "no-store",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!r.ok) {
+    const txt = await r.text().catch(() => "");
+    throw new Error(`HTTP ${r.status}${txt ? `: ${txt}` : ""}`);
+  }
+
+  const json = (await r.json()) as unknown;
+  const o = asObj(json);
+  const data = o["data"];
+  return normalizeCollection(data);
 }

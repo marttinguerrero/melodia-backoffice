@@ -124,6 +124,7 @@ export default function UsersPage() {
 
   /* -------------------------------- filtros -------------------------------- */
 
+  const hasUsers = users.length > 0;
   const filtered: BackofficeUser[] = useMemo(() => {
     const term = q.trim().toLowerCase();
     if (!term) return users;
@@ -362,13 +363,24 @@ export default function UsersPage() {
               );
             })}
 
-            {!loading && filtered.length === 0 && (
+            {/* ✅ CA3: no hay usuarios en el sistema */}
+            {!loading && !hasUsers && (
               <TableRow>
                 <TableCell colSpan={7} align="center">
-                  Sin resultados
+                  No hay usuarios disponibles.
                 </TableCell>
               </TableRow>
             )}
+
+            {/* ✅ Hay usuarios, pero el filtro no matchea nada */}
+            {!loading && hasUsers && filtered.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={7} align="center">
+                  Sin resultados para la búsqueda actual.
+                </TableCell>
+              </TableRow>
+            )}
+
 
             {loading && (
               <TableRow>

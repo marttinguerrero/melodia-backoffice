@@ -28,6 +28,7 @@ import {
   fetchPlaylists,
   fetchCollections,
   effectiveStatus,
+  collectionEffectiveStatus,   // 👈 import nuevo
   type EffectiveStatus,
   type Song,
   type Playlist,
@@ -46,6 +47,14 @@ type CatalogRow = {
   publishedAt?: string | null;
   effectiveStatus: EffectiveStatus;
 };
+
+type SongMetaFromCollection = {
+  title: string;
+  mainArtist?: string;
+  collectionName?: string;
+  effectivePublishedAt: string | null;
+};
+
 
 export default function CatalogPage() {
   const [rows, setRows] = useState<CatalogRow[]>([]);
@@ -66,21 +75,85 @@ export default function CatalogPage() {
           fetchCollections(),
         ]);
         const now = new Date();
-
-        const songRows: CatalogRow[] = songs.map((s: Song) => ({
-          id: s.id,
-          kind: "song",
-          title: s.title,
-          mainArtist: s.mainArtist ?? undefined,
-          collection: s.collectionTitle ?? undefined,
-          publishedAt: s.publishedAt ?? null,
-          effectiveStatus: effectiveStatus(
-            { publishedAt: s.publishedAt ?? null, isPublished: true },
-            now,
-            "GLOBAL"
-          ),
-        }));
-
+  
+        // 🌟 Info agregada desde las colecciones (incluye programadas)
+        const songMetaFromCollections = new Map<string, SongMetaFromCollection>();
+  
+        for (const c of collections) {
+          const colRelease = c.releaseDate ?? null;
+  
+          for (const cs of c.songs ?? []) {
+            const effective = cs.earlyReleaseDate ?? colRelease ?? null;
+            const existing = songMetaFromCollections.get(cs.id);
+  
+            if (!existing) {
+              songMetaFromCollections.set(cs.id, {
+                title: cs.title,
+                mainArtist: cs.artist ?? c.artistName ?? undefined,
+                collectionName: c.name,
+                effectivePublishedAt: effective,
+              });
+            } else {
+              // Si ya teníamos algo, nos quedamos con la fecha más temprana
+              if (
+                effective &&
+                (!existing.effectivePublishedAt ||
+                  Date.parse(effective) <
+                    Date.parse(existing.effectivePublishedAt))
+              ) {
+                songMetaFromCollections.set(cs.id, {
+                  ...existing,
+                  collectionName: c.name,
+                  effectivePublishedAt: effective,
+                  mainArtist:
+                    existing.mainArtist ??
+                    cs.artist ??
+                    c.artistName ??
+                    undefined,
+                });
+              }
+            }
+          }
+        }
+  
+        // IDs de todas las canciones: las del endpoint + las que están en colecciones
+        const allSongIds = new Set<string>();
+        for (const s of songs) {
+          allSongIds.add(s.id);
+        }
+        for (const songId of songMetaFromCollections.keys()) {
+          allSongIds.add(songId);
+        }
+  
+        // 🔹 Filas de canciones usando unión: /songs + collections.songs
+        const songRows: CatalogRow[] = Array.from(allSongIds).map((songId) => {
+          const s = songs.find((x) => x.id === songId);
+          const fromCol = songMetaFromCollections.get(songId);
+  
+          const title = s?.title ?? fromCol?.title ?? "(sin título)";
+          const mainArtist =
+            s?.mainArtist ?? fromCol?.mainArtist ?? undefined;
+          const collectionName =
+            fromCol?.collectionName ?? s?.collectionTitle ?? undefined;
+          const effectivePublishedAt =
+            fromCol?.effectivePublishedAt ?? s?.publishedAt ?? null;
+  
+          return {
+            id: songId,
+            kind: "song",
+            title,
+            mainArtist,
+            collection: collectionName,
+            publishedAt: effectivePublishedAt,
+            effectiveStatus: effectiveStatus(
+              { publishedAt: effectivePublishedAt, isPublished: true },
+              now,
+              "GLOBAL"
+            ),
+          };
+        });
+  
+        // Playlists igual que antes
         const playlistRows: CatalogRow[] = playlists.map((p: Playlist) => ({
           id: p.id,
           kind: "playlist",
@@ -94,7 +167,8 @@ export default function CatalogPage() {
             "GLOBAL"
           ),
         }));
-
+  
+        // Colecciones igual que antes
         const collectionRows: CatalogRow[] = collections.map((c: Collection) => ({
           id: c.id,
           kind: "collection",
@@ -102,13 +176,9 @@ export default function CatalogPage() {
           mainArtist: c.artistName ?? undefined,
           collection: undefined,
           publishedAt: c.releaseDate ?? null,
-          effectiveStatus: effectiveStatus(
-            { publishedAt: c.releaseDate ?? null, isPublished: true },
-            now,
-            "GLOBAL"
-          ),
+          effectiveStatus: collectionEffectiveStatus(c, now),
         }));
-
+  
         setRows([...songRows, ...playlistRows, ...collectionRows]);
       } catch (e: unknown) {
         setError(e instanceof Error ? e.message : "Error");
@@ -116,6 +186,7 @@ export default function CatalogPage() {
         setBusy(false);
       }
     }
+  
     load();
   }, []);
 
@@ -133,6 +204,7 @@ export default function CatalogPage() {
   function onChangeKind(ev: SelectChangeEvent<"all" | Kind>) {
     setKind(ev.target.value as "all" | Kind);
   }
+
   function onChangeStatus(ev: SelectChangeEvent<"all" | "Publicado" | "Programado">) {
     setStatus(ev.target.value as "all" | "Publicado" | "Programado");
   }
@@ -154,7 +226,9 @@ export default function CatalogPage() {
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
-      <Typography variant="h5" gutterBottom>Catálogo</Typography>
+      <Typography variant="h5" gutterBottom>
+        Catálogo
+      </Typography>
 
       <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }}>
         <TextField
@@ -188,14 +262,17 @@ export default function CatalogPage() {
             onChange={onChangeStatus}
           >
             <MenuItem value="all">Todos</MenuItem>
-            {/* Solo Programado/Publicado para cumplir CA3 (consumo de estado efectivo) */}
             <MenuItem value="Publicado">Publicado</MenuItem>
             <MenuItem value="Programado">Programado</MenuItem>
           </Select>
         </FormControl>
       </Stack>
 
-      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
 
       <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, overflow: "hidden" }}>
         <Table size="small">
@@ -224,21 +301,33 @@ export default function CatalogPage() {
                   : r.kind === "playlist"
                   ? `/admin/catalog/playlists/${r.id}`
                   : `/admin/catalog/collections/${r.id}`;
+
               return (
                 <TableRow key={`${r.kind}-${r.id}`} hover>
                   <TableCell>
-                    {r.kind === "song" ? "Canción" : r.kind === "playlist" ? "Playlist" : "Colección"}
+                    {r.kind === "song"
+                      ? "Canción"
+                      : r.kind === "playlist"
+                      ? "Playlist"
+                      : "Colección"}
                   </TableCell>
                   <TableCell>{highlight(r.title, q)}</TableCell>
                   <TableCell>{highlight(r.mainArtist ?? "—", q)}</TableCell>
                   <TableCell>
-                    {r.publishedAt ? new Date(r.publishedAt).toLocaleDateString() : "—"}
+                    {r.publishedAt
+                      ? new Date(r.publishedAt).toLocaleDateString()
+                      : "—"}
                   </TableCell>
                   <TableCell>
                     <EffectiveStatusChip status={r.effectiveStatus} />
                   </TableCell>
                   <TableCell align="right">
-                    <Button component={Link} href={href} size="small" variant="outlined">
+                    <Button
+                      component={Link}
+                      href={href}
+                      size="small"
+                      variant="outlined"
+                    >
                       VER
                     </Button>
                   </TableCell>
