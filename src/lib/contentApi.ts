@@ -50,6 +50,15 @@ export type CollectionSong = {
   earlyReleaseDate?: string | null;
 };
 
+export type AdminBlock = {
+  enabled: boolean;
+  scope: "global" | "regions";
+  regions: string[];
+  reasonCode?: string | null;
+  at?: string | null; // ISO si el backend lo serializa
+  by?: string | null;
+};
+
 export type Collection = {
   id: string;
   name: string;
@@ -67,9 +76,13 @@ export type Collection = {
   noDisponibleDesde?: string | null;
   noDisponibleHasta?: string | null;
 
-  availableCountries?: string[];         // calculado en backend
-  availableInCountries?: string[] | null;     // lista “whitelist” original (si la usás)
-  notAvailableInCountries?: string[] | null; 
+  availableCountries?: string[]; // calculado en backend
+  availableInCountries?: string[] | null;
+  notAvailableInCountries?: string[] | null;
+
+  // ✅ NUEVO: bloqueo admin (viene del backend con alguno de estos nombres)
+  adminBlocked?: boolean;        // flag derivada (compat)
+  adminBlock?: AdminBlock | null; // ✅ la data real
 
   // estado efectivo según reglas del backend (opcional)
   effectiveStatus?: EffectiveStatus;
@@ -77,6 +90,8 @@ export type Collection = {
   credits?: unknown[];
   songs: CollectionSong[];
 };
+
+
 
 export type CollectionWithSongs = {
   id: string;
@@ -247,13 +262,46 @@ function normalizeCollectionSong(input: unknown, idx: number): CollectionSong {
   };
 }
 
-function normalizeCollection(input: unknown): Collection {
+function normalizeAdminBlock(input: unknown): AdminBlock | null {
   const o = asObj(input);
-  const id = str(o["id"]) ?? str(o["_id"]) ?? "";
-  const songsArr = Array.isArray(o["songs"]) ? (o["songs"] as unknown[]) : [];
+  const enabled = bool(o["enabled"]);
+  if (!enabled) return null;
+
+  const scopeRaw = str(o["scope"]) ?? "global";
+  const scope: "global" | "regions" = scopeRaw === "regions" ? "regions" : "global";
+
+  const regions = Array.isArray(o["regions"]) ? (o["regions"] as unknown[]).map(String) : [];
 
   return {
-    id,
+    enabled: true,
+    scope,
+    regions,
+    reasonCode: str(o["reasonCode"]) ?? null,
+    // soporta que venga at como string o como objeto
+    at: str(o["at"]) ?? null,
+    by: str(o["by"]) ?? null,
+  };
+}
+function normalizeCollection(input: unknown): Collection {
+  const o = asObj(input);
+
+  // agarramos el objeto venga con el nombre que venga
+  const adminBlock =
+    normalizeAdminBlock(o["adminBlock"]) ??
+    normalizeAdminBlock(o["admin_block"]) ??
+    normalizeAdminBlock(o["adminBlocked"]) ??     // 👈 a veces viene acá como objeto
+    normalizeAdminBlock(o["admin_blocked"]) ??
+    null;
+
+  const adminBlocked =
+    bool(o["adminBlocked"]) ||
+    bool(o["admin_blocked"]) ||
+    bool(o["bloqueado_admin"]) ||
+    bool(o["blockedByAdmin"]) ||
+    Boolean(adminBlock?.enabled); // ✅ si vino como objeto
+
+  return {
+    id: str(o["id"]) ?? str(o["_id"]) ?? "",
     name: str(o["name"]) ?? "(sin nombre)",
     artistId: str(o["artistId"]),
     artistName: str(o["artistName"]) ?? str(o["artist"]),
@@ -261,11 +309,13 @@ function normalizeCollection(input: unknown): Collection {
     genre: str(o["genre"]),
     coverUrl: str(o["coverUrl"]),
     createdAt: str(o["createdAt"]),
-
+    adminBlocked,
+    adminBlock,
     releaseDate: str(o["releaseDate"]) ?? null,
     noDisponibleDesde: str(o["noDisponibleDesde"]) ?? null,
     noDisponibleHasta: str(o["noDisponibleHasta"]) ?? null,
 
+    // ✅ admin block (soportamos varios nombres posibles del backend)
     // NUEVO: países
     availableCountries: Array.isArray(o["availableCountries"])
       ? (o["availableCountries"] as unknown[]).map(String)
@@ -277,11 +327,14 @@ function normalizeCollection(input: unknown): Collection {
       ? (o["notAvailableInCountries"] as unknown[]).map(String)
       : null,
 
-
     credits: Array.isArray(o["credits"]) ? o["credits"] : [],
-    songs: songsArr.map((s, i) => normalizeCollectionSong(s, i)),
+    songs: (Array.isArray(o["songs"]) ? o["songs"] : []).map((s, i) =>
+      normalizeCollectionSong(s, i)
+    ),
   };
 }
+
+
 
 /* ------------ parse robusto para fechas (helper común) ----------- */
 
@@ -323,42 +376,63 @@ function parseDateTimeFlexible(value?: string | null): number | null {
 }
 
 /* ------------------------- Cálculo estado ------------------------ */
+const ALL_COUNTRY_CODES = [
+  "DE","SA","AR","AU","AT","BE","BO","BR","CA","CL","CN","CO","KR","DK","EC",
+  "EG","AE","ES","US","PH","FI","FR","GR","IN","ID","IL","IT","JP","KE","MY",
+  "MX","NG","NO","NZ","NL","PA","PY","PE","PL","PT","GB","SG","ZA","SE","CH",
+  "TH","TR","UY","VE","VN",
+];
+
 export function collectionEffectiveStatus(
   col: Collection,
   now: Date = new Date()
 ): EffectiveStatus {
+  // ✅ primero gana el bloqueo admin
+  if (col.adminBlocked) return "Bloqueado-admin";
+
   const nowTs = now.getTime();
 
-  const relTs  = parseDateTimeFlexible(col.releaseDate ?? null);
+  const relTs = parseDateTimeFlexible(col.releaseDate ?? null);
   const fromTs = parseDateTimeFlexible(col.noDisponibleDesde ?? null);
-  const toTs   = parseDateTimeFlexible(col.noDisponibleHasta ?? null);
+  const toTs = parseDateTimeFlexible(col.noDisponibleHasta ?? null);
 
-  const hasRel  = relTs !== null;
+  const hasRel = relTs !== null;
   const hasFrom = fromTs !== null;
-  const hasTo   = toTs !== null;
+  const hasTo = toTs !== null;
 
-  // 🚫 países bloqueados (blacklist)
-  const numNotAvail = Array.isArray(col.notAvailableInCountries)
-    ? col.notAvailableInCountries.length
-    : 0;
-  const hasGeoRestrictions = numNotAvail > 0;
+  // --- detectar restricciones de país ---
+  let hasGeoRestrictions = false;
+
+  if (
+    Array.isArray(col.notAvailableInCountries) &&
+    col.notAvailableInCountries.length > 0
+  ) {
+    hasGeoRestrictions = true;
+  } else if (
+    Array.isArray(col.availableCountries) &&
+    col.availableCountries.length > 0
+  ) {
+    const blocked = ALL_COUNTRY_CODES.filter(
+      (code) => !col.availableCountries!.includes(code)
+    );
+    hasGeoRestrictions = blocked.length > 0;
+  }
 
   // 1) Ventana global "no disponible en ningún país"
   if (hasFrom && hasTo && fromTs! <= nowTs && nowTs <= toTs!) {
     return "No-disponible-región";
   }
 
-  // 2) releaseDate a futuro -> Programado (aunque tenga restricciones)
+  // 2) releaseDate a futuro -> Programado
   if (hasRel && relTs! > nowTs) {
     return "Programado";
   }
 
-  // 3) Ya está publicada y tiene restricciones de países
+  // 3) Ya está publicada y tiene restricciones
   if (hasGeoRestrictions) {
     return "No-disponible-región";
   }
 
-  // 4) Publicada y sin restricciones
   return "Publicado";
 }
 
@@ -619,4 +693,35 @@ export async function updateCollectionGeo(
   const o = asObj(json);
   const data = o["data"];
   return normalizeCollection(data);
+}
+
+
+
+
+export type AdminBlockPayload = {
+  blocked: boolean;
+  scope?: "global" | "regions";
+  regions?: string[] | null;
+  reasonCode?: string | null;
+};
+
+export async function setCollectionAdminBlock(
+  collectionId: string,
+  payload: AdminBlockPayload
+): Promise<Collection> {
+  const r = await fetch(`${BASE}/collections/${collectionId}/admin-block`, {
+    method: "POST",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  if (!r.ok) {
+    const txt = await r.text().catch(() => "");
+    throw new Error(`HTTP ${r.status}${txt ? `: ${txt}` : ""}`);
+  }
+
+  const json = (await r.json()) as unknown;
+  const o = asObj(json);
+  return normalizeCollection(o["data"]);
 }

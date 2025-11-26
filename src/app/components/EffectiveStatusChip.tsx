@@ -8,15 +8,10 @@ type Props = {
   sx?: SxProps<Theme>;
 };
 
-export default function EffectiveStatusChip({ status, sx }: Props) {
-  const color: "success" | "warning" | "error" | "default" =
-    status === "Publicado"
-      ? "success"
-      : status === "Programado"
-      ? "warning"
-      : status === "Bloqueado-admin"
-      ? "error"
-      : "default";
-
-  return <Chip size="small" label={status} color={color} sx={sx} />;
+export default function EffectiveStatusChip({ status }: { status: EffectiveStatus }) {
+  if (status === "Publicado") return <Chip size="small" label="Publicado" color="success" />;
+  if (status === "Programado") return <Chip size="small" label="Programado" color="warning" />;
+  if (status === "No-disponible-región") return <Chip size="small" label="No disponible (región)" color="info" />;
+  if (status === "Bloqueado-admin") return <Chip size="small" label="Bloqueado (admin)" color="error" />;
+  return <Chip size="small" label={status} />;
 }

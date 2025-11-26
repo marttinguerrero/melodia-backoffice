@@ -53,6 +53,8 @@ type SongMetaFromCollection = {
   mainArtist?: string;
   collectionName?: string;
   effectivePublishedAt: string | null;
+  hasGeoRestrictions: boolean;
+  hasAdminBlock: boolean; // 👈 nuevo
 };
 
 
@@ -60,7 +62,7 @@ export default function CatalogPage() {
   const [rows, setRows] = useState<CatalogRow[]>([]);
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<"all" | Kind>("all");
-  const [status, setStatus] = useState<"all" | "Publicado" | "Programado">("all");
+  const [status, setStatus] = useState<"all" | EffectiveStatus>("all");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -77,41 +79,47 @@ export default function CatalogPage() {
         const now = new Date();
   
         // 🌟 Info agregada desde las colecciones (incluye programadas)
-        const songMetaFromCollections = new Map<string, SongMetaFromCollection>();
   
+        const songMetaFromCollections = new Map<string, SongMetaFromCollection>();
+
         for (const c of collections) {
           const colRelease = c.releaseDate ?? null;
-  
+          const colStatus = collectionEffectiveStatus(c, now);
+          const colHasGeo = colStatus === "No-disponible-región";
+          const colHasAdmin = colStatus === "Bloqueado-admin";
+        
           for (const cs of c.songs ?? []) {
             const effective = cs.earlyReleaseDate ?? colRelease ?? null;
             const existing = songMetaFromCollections.get(cs.id);
-  
+        
             if (!existing) {
               songMetaFromCollections.set(cs.id, {
                 title: cs.title,
                 mainArtist: cs.artist ?? c.artistName ?? undefined,
                 collectionName: c.name,
                 effectivePublishedAt: effective,
+                hasGeoRestrictions: colHasGeo,
+                hasAdminBlock: colHasAdmin,
               });
             } else {
-              // Si ya teníamos algo, nos quedamos con la fecha más temprana
+              // mantenemos la fecha más temprana
+              let effectivePublishedAt = existing.effectivePublishedAt;
               if (
                 effective &&
                 (!existing.effectivePublishedAt ||
-                  Date.parse(effective) <
-                    Date.parse(existing.effectivePublishedAt))
+                  Date.parse(effective) < Date.parse(existing.effectivePublishedAt))
               ) {
-                songMetaFromCollections.set(cs.id, {
-                  ...existing,
-                  collectionName: c.name,
-                  effectivePublishedAt: effective,
-                  mainArtist:
-                    existing.mainArtist ??
-                    cs.artist ??
-                    c.artistName ??
-                    undefined,
-                });
+                effectivePublishedAt = effective;
               }
+        
+              songMetaFromCollections.set(cs.id, {
+                ...existing,
+                collectionName: c.name,
+                effectivePublishedAt,
+                mainArtist: existing.mainArtist ?? cs.artist ?? c.artistName ?? undefined,
+                hasGeoRestrictions: existing.hasGeoRestrictions || colHasGeo,
+                hasAdminBlock: existing.hasAdminBlock || colHasAdmin,
+              });
             }
           }
         }
@@ -129,7 +137,7 @@ export default function CatalogPage() {
         const songRows: CatalogRow[] = Array.from(allSongIds).map((songId) => {
           const s = songs.find((x) => x.id === songId);
           const fromCol = songMetaFromCollections.get(songId);
-  
+        
           const title = s?.title ?? fromCol?.title ?? "(sin título)";
           const mainArtist =
             s?.mainArtist ?? fromCol?.mainArtist ?? undefined;
@@ -137,7 +145,29 @@ export default function CatalogPage() {
             fromCol?.collectionName ?? s?.collectionTitle ?? undefined;
           const effectivePublishedAt =
             fromCol?.effectivePublishedAt ?? s?.publishedAt ?? null;
-  
+        
+          // 1) Primero: estado por fecha (Programado/Publicado)
+          const baseStatus = effectiveStatus(
+            { publishedAt: effectivePublishedAt, isPublished: true },
+            now,
+            "GLOBAL"
+          );
+        
+          // 2) Luego: aplicar geo si ya está publicado
+          let finalStatus: EffectiveStatus = baseStatus;
+          const hasGeoRestrictions = fromCol?.hasGeoRestrictions ?? false;
+          const hasAdminBlock = fromCol?.hasAdminBlock ?? false;
+          
+          if (hasAdminBlock) {
+            finalStatus = "Bloqueado-admin";
+          } else if (baseStatus === "Publicado" && hasGeoRestrictions) {
+            finalStatus = "No-disponible-región";
+          }
+        
+          if (baseStatus === "Publicado" && hasGeoRestrictions) {
+            finalStatus = "No-disponible-región";
+          }
+        
           return {
             id: songId,
             kind: "song",
@@ -145,11 +175,7 @@ export default function CatalogPage() {
             mainArtist,
             collection: collectionName,
             publishedAt: effectivePublishedAt,
-            effectiveStatus: effectiveStatus(
-              { publishedAt: effectivePublishedAt, isPublished: true },
-              now,
-              "GLOBAL"
-            ),
+            effectiveStatus: finalStatus,
           };
         });
   
@@ -205,8 +231,8 @@ export default function CatalogPage() {
     setKind(ev.target.value as "all" | Kind);
   }
 
-  function onChangeStatus(ev: SelectChangeEvent<"all" | "Publicado" | "Programado">) {
-    setStatus(ev.target.value as "all" | "Publicado" | "Programado");
+  function onChangeStatus(ev: SelectChangeEvent<"all" | EffectiveStatus>) {
+    setStatus(ev.target.value as "all" | EffectiveStatus);
   }
 
   function highlight(text: string, needle: string) {
@@ -253,7 +279,7 @@ export default function CatalogPage() {
             <MenuItem value="collection">Colección</MenuItem>
           </Select>
         </FormControl>
-        <FormControl size="small" sx={{ minWidth: 180 }}>
+        <FormControl size="small" sx={{ minWidth: 220 }}>
           <InputLabel id="status-label">Estado</InputLabel>
           <Select
             labelId="status-label"
@@ -264,6 +290,8 @@ export default function CatalogPage() {
             <MenuItem value="all">Todos</MenuItem>
             <MenuItem value="Publicado">Publicado</MenuItem>
             <MenuItem value="Programado">Programado</MenuItem>
+            <MenuItem value="No-disponible-región">No-disponible-región</MenuItem>
+            <MenuItem value="Bloqueado-admin">Bloqueado-admin</MenuItem>
           </Select>
         </FormControl>
       </Stack>

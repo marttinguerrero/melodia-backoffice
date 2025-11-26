@@ -19,6 +19,7 @@ import {
   Tab,
   Autocomplete,
   TextField,
+  MenuItem,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 
@@ -29,6 +30,7 @@ import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
 import EffectiveStatusChip from "@/app/components/EffectiveStatusChip";
 import {
   fetchPlaylists,
+  setCollectionAdminBlock,
   fetchCollection,
   updateCollectionGeo,
   updateCollectionPublicationWindow,
@@ -40,6 +42,15 @@ import {
 /* ---------- Países (clonado del backend) ---------- */
 
 type CountryOption = { code: string; name: string };
+
+type AdminBlockScope = "global" | "regions";
+
+type AdminBlockFormState = {
+  enabled: boolean;
+  reasonCode: string;
+  scope: AdminBlockScope;
+  regions: string[];
+};
 
 const COUNTRY_LIST: CountryOption[] = [
   { code: "DE", name: "Alemania" },
@@ -159,36 +170,31 @@ function computeCollectionStatusFromWindow(
   blockedCountries: string[],
   now: Date
 ): EffectiveStatus {
+  // ✅ bloqueo admin siempre gana
+  if (col.adminBlocked) return "Bloqueado-admin";
+
   const nowTs = now.getTime();
 
   const relTs = col.releaseDate ? Date.parse(col.releaseDate) : NaN;
-  const fromTs = col.noDisponibleDesde
-    ? Date.parse(col.noDisponibleDesde)
-    : NaN;
+  const fromTs = col.noDisponibleDesde ? Date.parse(col.noDisponibleDesde) : NaN;
   const toTs = col.noDisponibleHasta ? Date.parse(col.noDisponibleHasta) : NaN;
 
   const hasRel = !Number.isNaN(relTs);
   const hasFrom = !Number.isNaN(fromTs);
   const hasTo = !Number.isNaN(toTs);
 
-  // 1) Si hay países bloqueados → No-disponible-región (hay restricciones geográficas)
-  if (blockedCountries.length > 0) {
-    return "No-disponible-región";
-  }
+  if (blockedCountries.length > 0) return "No-disponible-región";
 
-  // 2) ventana no disponible activa → No-disponible-región
   if (hasFrom && hasTo && nowTs >= fromTs && nowTs <= toTs) {
     return "No-disponible-región";
   }
 
-  // 3) release en el futuro → Programado
-  if (hasRel && relTs > nowTs) {
-    return "Programado";
-  }
+  if (hasRel && relTs > nowTs) return "Programado";
 
-  // 4) por defecto → Publicado
   return "Publicado";
 }
+
+
 
 /* ---------- Página ---------- */
 
@@ -199,6 +205,12 @@ export default function CollectionDetailPage() {
   const [col, setCol] = useState<Collection | null>(null);
   const [tab, setTab] = useState<number>(1); // arrancamos en "Disponibilidad"
   const [error, setError] = useState<string | null>(null);
+  const [adminBlock, setAdminBlock] = useState<AdminBlockFormState>({
+    enabled: false,
+    reasonCode: "",
+    scope: "global",
+    regions: [],
+  });
 
   // Para CA4 (Apariciones)
   const [playlists, setPlaylists] = useState<
@@ -229,6 +241,12 @@ export default function CollectionDetailPage() {
         const data = await fetchCollection(id);
 
         setCol(data);
+        setAdminBlock({
+          enabled: Boolean(data.adminBlocked),
+          reasonCode: "",
+          scope: "global",
+          regions: [],
+        });
 
         // inicializamos los pickers con lo que venga del backend
         setReleaseAt(parseIsoToDate(data.releaseDate ?? null));
@@ -688,14 +706,158 @@ export default function CollectionDetailPage() {
           )}
 
           {/* Auditoría */}
-          {tab === 3 && (
-            <Box>
-              <Typography variant="body2" color="text.secondary">
-                Las colecciones no tienen auditoría. La auditoría aplica solo a
-                canciones (bloqueos y cambios de disponibilidad por región).
-              </Typography>
-            </Box>
-          )}
+{tab === 3 && col && (
+  <Box>
+    <Typography variant="subtitle1" gutterBottom>
+      Bloqueo administrador
+    </Typography>
+
+    {col.adminBlocked ? (
+      <Alert severity="warning" sx={{ mb: 2 }}>
+        Esta colección está <strong>bloqueada</strong>.
+        {adminBlock.reasonCode ? (
+          <>
+            {" "}
+            Motivo: <strong>{adminBlock.reasonCode}</strong>.
+          </>
+        ) : null}{" "}
+        Alcance:{" "}
+        <strong>
+          {adminBlock.scope === "global"
+            ? "Global"
+            : `Regiones (${adminBlock.regions.length})`}
+        </strong>
+      </Alert>
+    ) : (
+      <Alert severity="info" sx={{ mb: 2 }}>
+        Esta colección no está bloqueada.
+      </Alert>
+    )}
+
+    <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ mb: 2 }}>
+      <TextField
+        label="Reason code"
+        placeholder="Ej: RIGHTS_ISSUE, DMCA, QA_BLOCK..."
+        size="small"
+        fullWidth
+        value={adminBlock.reasonCode}
+        onChange={(e) => {
+          setAdminBlock((prev) => ({ ...prev, reasonCode: e.target.value }));
+          setError(null);
+        }}
+        disabled={col.adminBlocked} // si ya está bloqueada, cambiás desbloqueando y bloqueando de nuevo
+      />
+
+      <TextField
+        label="Scope"
+        size="small"
+        select
+        fullWidth
+        value={adminBlock.scope}
+        onChange={(e) => {
+          const scope = e.target.value as AdminBlockScope;
+          setAdminBlock((prev) => ({
+            ...prev,
+            scope,
+            regions: scope === "regions" ? prev.regions : [],
+          }));
+          setError(null);
+        }}
+        disabled={col.adminBlocked}
+      >
+        <MenuItem value="global">global</MenuItem>
+        <MenuItem value="regions">regions</MenuItem>
+      </TextField>
+    </Stack>
+
+    {adminBlock.scope === "regions" && !col.adminBlocked && (
+      <Autocomplete
+        multiple
+        options={COUNTRY_LIST}
+        getOptionLabel={(option) => `${option.name} (${option.code})`}
+        value={COUNTRY_LIST.filter((c) => adminBlock.regions.includes(c.code))}
+        onChange={(_e, value) => {
+          setAdminBlock((prev) => ({
+            ...prev,
+            regions: value.map((v) => v.code),
+          }));
+          setError(null);
+        }}
+        renderInput={(params) => (
+          <TextField
+            {...params}
+            label="Regiones (countries)"
+            placeholder="Seleccionar países"
+            size="small"
+          />
+        )}
+        sx={{ mb: 2, maxWidth: 600 }}
+      />
+    )}
+
+    <Stack direction="row" spacing={1} justifyContent="flex-end">
+      {col.adminBlocked ? (
+        <Button
+          variant="contained"
+          color="error"
+          onClick={async () => {
+            try {
+              setError(null);
+              await setCollectionAdminBlock(col.id, { blocked: false });
+
+              // ⚠️ importantísimo: refrescar del backend
+              const fresh = await fetchCollection(col.id);
+              console.log("fresh.adminBlocked =", fresh.adminBlocked, fresh);
+              setCol(fresh);
+              setAdminBlock((prev) => ({ ...prev, enabled: Boolean(fresh.adminBlocked) }));
+            } catch (e: unknown) {
+              setError(e instanceof Error ? e.message : "Error");
+            }
+          }}
+        >
+          Desbloquear
+        </Button>
+      ) : (
+        <Button
+          variant="contained"
+          color="error"
+          onClick={async () => {
+            try {
+              setError(null);
+
+              const reasonCode = adminBlock.reasonCode.trim();
+              if (!reasonCode) {
+                setError("reasonCode es obligatorio para bloquear.");
+                return;
+              }
+              if (adminBlock.scope === "regions" && adminBlock.regions.length === 0) {
+                setError("Si scope=regions tenés que elegir al menos 1 región/país.");
+                return;
+              }
+
+              await setCollectionAdminBlock(col.id, {
+                blocked: true,
+                scope: adminBlock.scope,
+                regions: adminBlock.scope === "regions" ? adminBlock.regions : [],
+                reasonCode,
+              });
+
+              // ⚠️ refrescar del backend (así el chip pasa a Bloqueado-admin)
+              const fresh = await fetchCollection(col.id);
+              console.log("fresh.adminBlocked =", fresh.adminBlocked, fresh);
+              setCol(fresh);
+              setAdminBlock((prev) => ({ ...prev, enabled: Boolean(fresh.adminBlocked) }));
+            } catch (e: unknown) {
+              setError(e instanceof Error ? e.message : "Error");
+            }
+          }}
+        >
+          Bloquear
+        </Button>
+      )}
+    </Stack>
+  </Box>
+)}
         </>
       )}
     </Container>
