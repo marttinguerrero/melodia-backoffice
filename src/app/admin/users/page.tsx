@@ -1,6 +1,6 @@
 // src/app/admin/users/page.tsx
 "use client";
-
+import BackToAdminButton from "@/app/components/BackToAdminButton";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -239,16 +239,8 @@ export default function UsersPage() {
         justifyContent="space-between"
         sx={{ mb: 2 }}
       >
+        <BackToAdminButton />
         <Typography variant="h5">Usuarios</Typography>
-
-        <Button
-          component={Link}
-          href="/admin/backoffice-users/new"
-          variant="contained"
-          size="small"
-        >
-          Crear usuario
-        </Button>
       </Stack>
 
       <Box sx={{ mb: 2 }}>

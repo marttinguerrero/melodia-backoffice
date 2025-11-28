@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import BackToAdminButton from "@/app/components/BackToAdminButton";
 import Link from "next/link";
 import {
   Box,
@@ -253,6 +254,7 @@ export default function CatalogPage() {
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
+      <BackToAdminButton />
       <Typography variant="h5" gutterBottom>
         Catálogo
       </Typography>
