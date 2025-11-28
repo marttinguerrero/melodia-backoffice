@@ -264,7 +264,8 @@ function normalizeCollectionSong(input: unknown, idx: number): CollectionSong {
 
 function normalizeAdminBlock(input: unknown): AdminBlock | null {
   const o = asObj(input);
-  const enabled = bool(o["enabled"]);
+
+  const enabled = bool(o["enabled"]) || bool(o["blocked"]) || bool(o["isBlocked"]);
   if (!enabled) return null;
 
   const scopeRaw = str(o["scope"]) ?? "global";
@@ -277,11 +278,11 @@ function normalizeAdminBlock(input: unknown): AdminBlock | null {
     scope,
     regions,
     reasonCode: str(o["reasonCode"]) ?? null,
-    // soporta que venga at como string o como objeto
     at: str(o["at"]) ?? null,
     by: str(o["by"]) ?? null,
   };
 }
+
 function normalizeCollection(input: unknown): Collection {
   const o = asObj(input);
 
@@ -296,9 +297,11 @@ function normalizeCollection(input: unknown): Collection {
   const adminBlocked =
     bool(o["adminBlocked"]) ||
     bool(o["admin_blocked"]) ||
-    bool(o["bloqueado_admin"]) ||
-    bool(o["blockedByAdmin"]) ||
-    Boolean(adminBlock?.enabled); // ✅ si vino como objeto
+    bool(o["blocked"]) ||
+    bool(o["bloqueadoAdmin"]) ||          // ✅ NUEVO (legacy real del back)
+    bool(o["bloqueado_admin"]) ||         // opcional por si lo devuelven snake_case
+    Boolean(adminBlock?.enabled);
+  
 
   return {
     id: str(o["id"]) ?? str(o["_id"]) ?? "",
@@ -527,11 +530,11 @@ export async function fetchCollections(): Promise<Collection[]> {
 }
 
 export async function fetchCollection(id: string): Promise<Collection> {
-  // incluir contenido programado / no publicado también
-  const { data } = await apiGET<{ data: unknown }>(
-    `collections/${id}?includeUnpublished=true`
-  );
-  return normalizeCollection(data);
+  const res = await apiGET<{ data: unknown }>(`collections/${id}?includeUnpublished=true`);
+  console.log("RAW collection:", res.data);
+  const norm = normalizeCollection(res.data);
+  console.log("NORM collection:", norm);
+  return norm;
 }
 
 /* ------------------ Update metadata (playlist) ------------------- */
@@ -708,20 +711,12 @@ export type AdminBlockPayload = {
 export async function setCollectionAdminBlock(
   collectionId: string,
   payload: AdminBlockPayload
-): Promise<Collection> {
+): Promise<void> {
   const r = await fetch(`${BASE}/collections/${collectionId}/admin-block`, {
     method: "POST",
     cache: "no-store",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-
-  if (!r.ok) {
-    const txt = await r.text().catch(() => "");
-    throw new Error(`HTTP ${r.status}${txt ? `: ${txt}` : ""}`);
-  }
-
-  const json = (await r.json()) as unknown;
-  const o = asObj(json);
-  return normalizeCollection(o["data"]);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
 }

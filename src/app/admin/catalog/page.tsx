@@ -163,10 +163,11 @@ export default function CatalogPage() {
           } else if (baseStatus === "Publicado" && hasGeoRestrictions) {
             finalStatus = "No-disponible-región";
           }
-        
+          
           if (baseStatus === "Publicado" && hasGeoRestrictions) {
             finalStatus = "No-disponible-región";
           }
+          
         
           return {
             id: songId,
