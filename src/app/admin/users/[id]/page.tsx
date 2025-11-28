@@ -136,112 +136,118 @@ export default function UserDetailPage() {
       {loading && <Typography>Cargando…</Typography>}
 
       {!loading && user && (
-        <Paper variant="outlined" sx={{ p: 3 }}>
-          <Stack spacing={2}>
-            <Typography variant="subtitle2" color="text.secondary">
-              ID
-            </Typography>
-            <Typography sx={{ fontFamily: "monospace", wordBreak: "break-all" }}>
-              {user.id}
-            </Typography>
+      <Paper variant="outlined" sx={{ p: 3 }}>
+        <Stack spacing={2}>
+          <Typography variant="subtitle2" color="text.secondary">
+            ID
+          </Typography>
+          <Typography sx={{ fontFamily: "monospace", wordBreak: "break-all" }}>
+            {user.id}
+          </Typography>
 
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <Typography variant="subtitle2" color="text.secondary">
-                  Nombre
-                </Typography>
-                <Typography>
-                  {[user.first_name, user.last_name].filter(Boolean).join(" ") ||
-                    "(sin nombre)"}
-                </Typography>
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <Typography variant="subtitle2" color="text.secondary">
-                  Usuario
-                </Typography>
-                <Typography>{user.username}</Typography>
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <Typography variant="subtitle2" color="text.secondary">
-                  Email
-                </Typography>
-                <Typography>{user.email}</Typography>
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <Typography variant="subtitle2" color="text.secondary">
-                  Rol
-                </Typography>
-                <Typography>{user.is_artist ? "Artista" : "Oyente"}</Typography>
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <Typography variant="subtitle2" color="text.secondary">
-                  Estado
-                </Typography>
-                <Chip
-                  label={isBlocked(user) ? "Bloqueado" : "Activo"}
-                  color={isBlocked(user) ? "default" : "success"}
-                  size="small"
-                  variant={isBlocked(user) ? "outlined" : "filled"}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <Typography variant="subtitle2" color="text.secondary">
-                  Creado
-                </Typography>
-                <Typography>
-                  {new Date(user.created_at).toLocaleString()}
-                </Typography>
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <Typography variant="subtitle2" color="text.secondary">
-                  Actualizado
-                </Typography>
-                <Typography>
-                  {new Date(user.updated_at).toLocaleString()}
-                </Typography>
-              </Grid>
-              {user.last_login && (
-                <Grid size={{ xs: 12, sm: 6 }}>
-                  <Typography variant="subtitle2" color="text.secondary">
-                    Último login
-                  </Typography>
-                  <Typography>{new Date(user.last_login).toLocaleString()}</Typography>
-                </Grid>
-              )}
+          <Grid container spacing={2}>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <Typography variant="subtitle2" color="text.secondary">
+                Nombre
+              </Typography>
+              <Typography>
+                {[user.first_name, user.last_name].filter(Boolean).join(" ") ||
+                  "(sin nombre)"}
+              </Typography>
             </Grid>
 
-            <Box sx={{ pt: 1 }}>
-              <Stack direction="row" spacing={1}>
-                <Button
-                  variant="outlined"
-                  color={isBlocked(user) ? "success" : "error"}
-                  startIcon={
-                    isBlocked(user) ? (
-                      <LockOpenRoundedIcon />
-                    ) : (
-                      <BlockRoundedIcon />
-                    )
-                  }
-                  onClick={() =>
-                    openConfirm(isBlocked(user) ? "active" : "blocked")
-                  }
-                >
-                  {isBlocked(user) ? "Desbloquear" : "Bloquear"}
-                </Button>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <Typography variant="subtitle2" color="text.secondary">
+                Usuario
+              </Typography>
+              <Typography>{user.username}</Typography>
+            </Grid>
 
-                <Button
-                  component={Link}
-                  href="/admin/users"
-                  variant="text"
-                  color="inherit"
-                >
-                  Volver al listado
-                </Button>
-              </Stack>
-            </Box>
-          </Stack>
-        </Paper>
-      )}
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <Typography variant="subtitle2" color="text.secondary">
+                Email
+              </Typography>
+              <Typography>{user.email}</Typography>
+            </Grid>
+
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <Typography variant="subtitle2" color="text.secondary">
+                Rol
+              </Typography>
+              <Typography>{user.is_artist ? "Artista" : "Oyente"}</Typography>
+            </Grid>
+
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <Typography variant="subtitle2" color="text.secondary">
+                Estado
+              </Typography>
+              <Chip
+                label={isBlocked(user) ? "Bloqueado" : "Activo"}
+                color={isBlocked(user) ? "default" : "success"}
+                size="small"
+                variant={isBlocked(user) ? "outlined" : "filled"}
+              />
+            </Grid>
+
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <Typography variant="subtitle2" color="text.secondary">
+                Creado
+              </Typography>
+              <Typography>
+                {new Date(user.created_at).toLocaleString()}
+              </Typography>
+            </Grid>
+
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <Typography variant="subtitle2" color="text.secondary">
+                Actualizado
+              </Typography>
+              <Typography>
+                {new Date(user.updated_at).toLocaleString()}
+              </Typography>
+            </Grid>
+
+            {/* Último login SIEMPRE visible, con fallback */}
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <Typography variant="subtitle2" color="text.secondary">
+                Último login
+              </Typography>
+              <Typography>
+                {user.last_login
+                  ? new Date(user.last_login).toLocaleString()
+                  : "Nunca se conectó"}
+              </Typography>
+            </Grid>
+          </Grid>
+
+          <Box sx={{ pt: 1 }}>
+            <Stack direction="row" spacing={1}>
+              <Button
+                variant="outlined"
+                color={isBlocked(user) ? "success" : "error"}
+                startIcon={
+                  isBlocked(user) ? <LockOpenRoundedIcon /> : <BlockRoundedIcon />
+                }
+                onClick={() =>
+                  openConfirm(isBlocked(user) ? "active" : "blocked")
+                }
+              >
+                {isBlocked(user) ? "Desbloquear" : "Bloquear"}
+              </Button>
+
+              <Button
+                component={Link}
+                href="/admin/users"
+                variant="text"
+                color="inherit"
+              >
+                Volver al listado
+              </Button>
+            </Stack>
+          </Box>
+        </Stack>
+      </Paper>
+    )}
 
       {/* Confirmación */}
       <Dialog open={confirm.open} onClose={closeConfirm}>

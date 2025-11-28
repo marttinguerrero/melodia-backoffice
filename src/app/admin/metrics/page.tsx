@@ -1,6 +1,6 @@
 // src/app/admin/metrics/page.tsx
 "use client";
-
+import BackToAdminButton from "@/app/components/BackToAdminButton";
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -173,6 +173,7 @@ export default function MetricsDashboardPage() {
       disableGutters
       sx={{ px: { xs: 2, md: 3 }, py: 4 }}
     >
+      <BackToAdminButton />
       {/* Header */}
       <Stack
         direction={{ xs: "column", md: "row" }}

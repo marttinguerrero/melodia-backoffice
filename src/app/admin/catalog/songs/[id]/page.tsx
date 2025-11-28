@@ -152,9 +152,6 @@ export default function SongDetailPage() {
                   : "Posición: —"}
               </Typography>
               <Typography variant="body2">Duración: {msToMinSec(song.duration ?? null)}</Typography>
-              <Typography variant="body2">
-                Publicado: {song.publishedAt ? new Date(song.publishedAt).toLocaleString() : "—"}
-              </Typography>
               <EffectiveStatusChip status={status} />
             </Stack>
           </Box>

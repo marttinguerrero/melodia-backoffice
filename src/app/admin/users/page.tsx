@@ -1,6 +1,6 @@
 // src/app/admin/users/page.tsx
 "use client";
-
+import BackToAdminButton from "@/app/components/BackToAdminButton";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -124,6 +124,7 @@ export default function UsersPage() {
 
   /* -------------------------------- filtros -------------------------------- */
 
+  const hasUsers = users.length > 0;
   const filtered: BackofficeUser[] = useMemo(() => {
     const term = q.trim().toLowerCase();
     if (!term) return users;
@@ -238,16 +239,8 @@ export default function UsersPage() {
         justifyContent="space-between"
         sx={{ mb: 2 }}
       >
+        <BackToAdminButton />
         <Typography variant="h5">Usuarios</Typography>
-
-        <Button
-          component={Link}
-          href="/admin/backoffice-users/new"
-          variant="contained"
-          size="small"
-        >
-          Crear usuario
-        </Button>
       </Stack>
 
       <Box sx={{ mb: 2 }}>
@@ -362,13 +355,24 @@ export default function UsersPage() {
               );
             })}
 
-            {!loading && filtered.length === 0 && (
+            {/* ✅ CA3: no hay usuarios en el sistema */}
+            {!loading && !hasUsers && (
               <TableRow>
                 <TableCell colSpan={7} align="center">
-                  Sin resultados
+                  No hay usuarios disponibles.
                 </TableCell>
               </TableRow>
             )}
+
+            {/* ✅ Hay usuarios, pero el filtro no matchea nada */}
+            {!loading && hasUsers && filtered.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={7} align="center">
+                  Sin resultados para la búsqueda actual.
+                </TableCell>
+              </TableRow>
+            )}
+
 
             {loading && (
               <TableRow>

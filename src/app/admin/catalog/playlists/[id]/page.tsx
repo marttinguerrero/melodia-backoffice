@@ -130,7 +130,7 @@ export default function PlaylistDetailPage() {
             </Typography>
             <Stack direction="row" spacing={2} sx={{ mt: 1 }}>
               <Typography variant="body2">
-                Publicado: {pl.publishedAt ? new Date(pl.publishedAt).toLocaleString() : "—"}
+                Publicado: {pl.publishedAt ? new Date(pl.publishedAt).toLocaleString() :""}
               </Typography>
               <EffectiveStatusChip status={status} />
             </Stack>
