@@ -5,9 +5,7 @@ Aplicación web de Backoffice para administrar la plataforma Melodía (usuarios,
 Construida con Next.js (App Router), TypeScript y Material UI.  
 Incluye un proxy interno (`/api/go/*`) para comunicarse con la User API (Go/Gin) evitando problemas de CORS y centralizando configuración por entorno.
 
-👉 **Demo / Deploy:** https://x9zwj5kon6.execute-api.us-east-2.amazonaws.com/
-
-👉 [Link al Backoffice](https://x9zwj5kon6.execute-api.us-east-2.amazonaws.com/)
+👉 **Demo / Deploy:** [Link al Backoffice](https://x9zwj5kon6.execute-api.us-east-2.amazonaws.com/)
 
 ---
 
