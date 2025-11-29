@@ -1,5 +1,5 @@
 "use client";
-
+import CollectionMetricsPanel from "@/app/components/metrics/CollectionMetricsPanel";
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -477,6 +477,7 @@ export default function CollectionDetailPage() {
             <Tab label="Disponibilidad" />
             <Tab label="Apariciones" />
             <Tab label="Auditoría" />
+            <Tab label="Métricas" /> 
           </Tabs>
 
           {/* Resumen */}
@@ -909,6 +910,14 @@ export default function CollectionDetailPage() {
               </Stack>
             </Box>
           )}
+          {tab === 4 && col && (
+          <Box>
+            <Typography variant="subtitle1" gutterBottom>
+              Métricas del álbum / colección
+            </Typography>
+            <CollectionMetricsPanel collectionId={col.id} />
+          </Box>
+        )}
         </>
       )}
     </Container>

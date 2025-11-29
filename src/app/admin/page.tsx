@@ -14,10 +14,13 @@ import {
 import CollectionsBookmarkRoundedIcon from "@mui/icons-material/CollectionsBookmarkRounded";
 import GroupRoundedIcon from "@mui/icons-material/GroupRounded";
 import InsightsRoundedIcon from "@mui/icons-material/InsightsRounded";
+import BackToMenuButton from "@/app/components/BackToMenuButton";
+import EqualizerRoundedIcon from "@mui/icons-material/EqualizerRounded";
 
 export default function AdminIndexPage() {
   return (
     <Container maxWidth="lg">
+      <BackToMenuButton />
       <Box sx={{ py: 6 }}>
         <Typography variant="h4" gutterBottom>
           Administración
@@ -92,6 +95,27 @@ export default function AdminIndexPage() {
                   fullWidth
                 >
                   Listar usuarios
+                </Button>
+              </Stack>
+            </CardContent>
+          </Card>
+          <Card variant="outlined">
+            <CardContent>
+              <Stack spacing={2}>
+                <Stack direction="row" alignItems="center" spacing={1}>
+                  <EqualizerRoundedIcon />
+                  <Typography variant="h6">Métricas de artistas</Typography>
+                </Stack>
+                <Typography variant="body2" color="text.secondary">
+                  KPIs del artista, top canciones, mercados y playlists (con filtros y export).
+                </Typography>
+                <Button
+                  fullWidth
+                  variant="outlined"
+                  component={Link}
+                  href="/admin/metrics/artists"
+                >
+                  Ver métricas de artistas
                 </Button>
               </Stack>
             </CardContent>

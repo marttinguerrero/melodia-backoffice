@@ -1,0 +1,52 @@
+export const runtime = "nodejs";
+
+import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
+
+function getBase(): string {
+  const envBase =
+    process.env.CONTENT_API_BASE ||
+    process.env.GO_API_BASE ||
+    "http://content-api:8080";
+  return envBase.replace(/\/+$/, "");
+}
+
+export async function GET(
+  req: NextRequest,
+  ctx: { params: Promise<{ artistId: string }> }
+) {
+  const { artistId } = await ctx.params;
+  const base = getBase();
+
+  const token = (await cookies()).get("bo_token")?.value ?? "";
+  if (!token) return NextResponse.json({ error: "missing backoffice token" }, { status: 401 });
+
+  const url = new URL(`${base}/metrics/artists/${encodeURIComponent(artistId)}/top-playlists`);
+
+  const sp = req.nextUrl.searchParams;
+  const v = sp.get("limit");
+  if (v) url.searchParams.set("limit", v);
+
+  const ctrl = new AbortController();
+  const timeout = setTimeout(() => ctrl.abort(), 7000);
+
+  try {
+    const r = await fetch(url.toString(), {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}` },
+      signal: ctrl.signal,
+    });
+
+    if (!r.ok) {
+      const msg = await r.text().catch(() => "");
+      return NextResponse.json({ error: `upstream ${r.status}`, details: msg }, { status: 500 });
+    }
+
+    return NextResponse.json(await r.json(), { status: 200 });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "fetch failed";
+    return NextResponse.json({ error: msg }, { status: 500 });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
