@@ -30,6 +30,7 @@ import {
   type Song,
   type Collection,
 } from "@/lib/contentApi";
+import SongMetricsPanel from "@/app/components/metrics/SongMetricsPanel";
 
 function msToMinSec(ms?: number | null) {
   if (ms == null || ms <= 0) return "—";
@@ -162,6 +163,7 @@ export default function SongDetailPage() {
             <Tab label="Disponibilidad" />
             <Tab label="Apariciones" />
             <Tab label="Auditoría" />
+            <Tab label="Métricas" />
           </Tabs>
 
           {/* Resumen */}
@@ -278,6 +280,16 @@ export default function SongDetailPage() {
               </Typography>
             </Box>
           )}
+          {/* Métricas (CA1) */}
+          {tab === 4 && (
+            <Box>
+              <Typography variant="subtitle1" gutterBottom>
+                Métricas de la canción
+              </Typography>
+              <SongMetricsPanel songId={id} />
+            </Box>
+          )}
+
         </>
       )}
     </Container>

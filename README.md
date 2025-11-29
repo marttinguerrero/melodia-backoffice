@@ -1,315 +1,290 @@
-# Backoffice
+# 🧹 Backoffice – Melodía
 
-Aplicación **Backoffice** para administración de la plataforma Melodía (usuarios, contenido, métricas).  
-Construida con **Next.js (App Router)**, **TypeScript** y **Material UI**.  
-Incluye un **proxy interno** (`/api/go/*`) para comunicarse con la **User API** (Go/Gin).
+Aplicación web de Backoffice para administrar la plataforma Melodía (usuarios, catálogo de contenido, moderación y métricas).
+
+Construida con Next.js (App Router), TypeScript y Material UI.  
+Incluye un proxy interno (`/api/go/*`) para comunicarse con la User API (Go/Gin) evitando problemas de CORS y centralizando configuración por entorno.
+
+👉 **Demo / Deploy:** https://x9zwj5kon6.execute-api.us-east-2.amazonaws.com/
 
 👉 [Link al Backoffice](https://x9zwj5kon6.execute-api.us-east-2.amazonaws.com/)
 
 ---
 
-## Elección del Stack
+## 🧭 Índice
 
-- **Next.js (App Router) + TypeScript**: me da routing por archivos, APIs del lado servidor (Route Handlers) y tipado estático para evitar errores en contratos con la API. Es rápido de levantar y fácil de desplegar en Docker/CI.
-- **Material UI**: acelera muchísimo el armado del backoffice (tablas, formularios, feedback). Es accesible, themable y consistente sin pelearme con estilos.
-- **Docker + Compose + Make**: entorno reproducible, misma red que la User API, y comandos cortos (`make up-local/down-local`) para cualquiera del equipo.
-- **CI/CD con GitHub Actions + Docker Hub**: pipeline simple (typecheck/lint/build) y deploy por imagen inmutable, sin sorpresas entre local y servidor.
-
----
-
-
-## Requisitos Previos
-
-- **Docker** y **Docker Compose**  
-- **Make** (opcional, recomendado)  
-- **Node.js 20+** (solo si querés correr sin Docker)
-
----
-
-## 📍 Rutas del Backoffice
-
-Una vez levantado:
-
-- UI: `http://localhost:3000/`  
-- Usuarios: `http://localhost:3000/admin/users`  
-- Proxy → User API (ejemplo): `http://localhost:3000/api/go/backoffice/users`
-
-> El proxy reenvía `/api/go/*` a la base definida por `GO_API_BASE` / `NEXT_PUBLIC_GO_API_BASE`.
+1. [Contexto y propósito](#-contexto-y-propósito)
+2. [Features principales](#-features-principales)
+3. [Stack tecnológico y librerías clave](#️-stack-tecnológico-y-librerías-clave)
+4. [Arquitectura y estructura del proyecto](#️-arquitectura-y-estructura-del-proyecto)
+5. [Proxy interno `/api/go/*`](#-proxy-interno-apigo)
+6. [Guía para desarrolladores](#-guía-para-desarrolladores)
+  1. [Requisitos previos](#-requisitos-previos)
+  2. [Inicio rápido con Docker (recomendado)](#-inicio-rápido-con-docker-recomendado)
+  3. [Correr sin Docker](#-correr-sin-docker)
+  4. [Variables de entorno](#-variables-de-entorno)
+7.[Validaciones y calidad de código](#-validaciones-y-calidad-de-código)
+8.[CI/CD y despliegue](#️-cicd-y-despliegue)
+9.[Rutas y flujos principales](#-rutas-y-flujos-principales)
+10.[Desafíos y decisiones técnicas](#-desafíos-y-decisiones-técnicas)
+11.[Buenas prácticas](#-buenas-prácticas)
 
 ---
 
-## 🚀 Inicio Rápido con Docker
+## 🧠 Contexto y propósito
 
-### Opción A — Usando **Make** (Recomendado)
+El Backoffice es la herramienta interna que usan administradores para:
 
-El repo incluye un `Makefile`:
+- 👤 Gestionar usuarios (bloquear/desbloquear, roles, eliminación).
+- 🎵 Administrar el catálogo (canciones, playlists y colecciones).
+- 📊 Visualizar métricas (usuarios activos, registros, retención, etc.).
+- 🛡️ Acompañar tareas de moderación y auditoría (según evolucione el producto).
 
-~~~bash
-# Construir imagen y levantar entorno local
+La app se integra principalmente con la **User API** (Go/Gin) mediante un **proxy interno** que facilita el desarrollo local y el deploy.
+
+---
+
+## 🌟 Features principales
+
+### 🔎 Catálogo unificado
+
+Canciones / Playlists / Colecciones con filtros por:
+
+- Texto (título/artista/colección)
+- Tipo de entidad
+- Estado efectivo: Publicado / Programado / No disponible por región / Bloqueado admin
+
+### 👥 Gestión de usuarios
+
+- Tabla con búsqueda
+- Bloquear / activar
+- Cambiar rol (Oyente ↔ Artista)
+- Eliminar usuario con confirmación
+- Feedback con snackbar y diálogos consistentes
+
+### 📊 Dashboard de métricas
+
+- Tarjetas “live” con refresh
+- Sparklines para tendencia
+- Export a CSV
+- Modal con desgloses
+
+### 🛠️ UI consistente y rápida
+
+- Material UI (tablas, forms, chips, alerts)
+- Componentes reutilizables (ej: chips de estado)
+
+---
+
+## ⚙️ Stack tecnológico y librerías clave
+
+### 🧱 Stack principal
+
+- **Next.js (App Router)**: Routing por archivos, server capabilities (Route Handlers), buena DX, deploy simple con Docker.
+- **TypeScript**: Tipado estático para contratos con APIs y refactors seguros.
+- **Material UI (MUI)**: Componentes listos para uso, accesibilidad, theming y consistencia.
+
+### 📚 Librerías / módulos típicos del proyecto
+
+- `@mui/material`, `@mui/icons-material`
+- `next/link`, routing App Router
+- Libs propias: `src/lib/*` (backofficeApi, contentApi, metricsApi)
+- Componentes UI: `src/app/components/*` (ej: EffectiveStatusChip)
+
+---
+
+## 🏗️ Arquitectura y estructura del proyecto
+
+Estructura basada en:
+
+- UI / Screens (App Router): `src/app/*`
+- Integración backend: `src/lib/*`
+- Componentes UI: `src/app/components/*`
+- Proxy interno: `src/app/api/go/*`
+
+Ejemplo:
+
+```
+src/
+  app/
+    admin/
+      users/page.tsx
+      catalog/page.tsx
+      metrics/page.tsx
+    api/go/[...path]/route.ts
+    components/EffectiveStatusChip.tsx
+  lib/
+    backofficeApi.ts
+    contentApi.ts
+    metricsApi.ts
+```
+
+---
+
+## 🔌 Proxy interno `/api/go/*`
+
+### Qué hace
+
+Request:
+
+`GET /api/go/<ruta>` ➞ `GET <GO_API_BASE>/<ruta>`
+
+Ejemplo:
+
+`GET /api/go/backoffice/users` → `GET http://user-api:8080/backoffice/users`
+
+### Por qué es útil
+
+- Evita CORS desde el browser (el browser habla con Next).
+- Centraliza la URL del backend en una variable (`GO_API_BASE`).
+- Permite llamadas server-side.
+- Facilita el cambio por entorno (local, staging, prod).
+
+---
+
+## 👩‍💼 Guía para desarrolladores
+
+### ✅ Requisitos previos
+
+- Docker y Docker Compose
+- Make (opcional pero recomendado)
+- Node.js 20+ (solo si se corre sin Docker)
+
+### 🚀 Inicio rápido con Docker (recomendado)
+
+#### Opcion A — Usando Make
+
+```bash
 make up-local
-
-# Parar y bajar contenedores
 make down-local
-~~~
+```
 
-Esto:
-- Construye la imagen `melodia-backoffice:latest`
-- Expone el servicio en `http://localhost:3000`
-- Usa el proxy a `http://user-api:8080`
-- Conecta a la red **externa** `melodia-user-api_melodia-network` (debe existir)
+- Construye la imagen `melodia-backoffice`
+- Levanta en `http://localhost:3000`
+- Proxy: `http://user-api:8080`
+- Red docker compartida con la User API
 
-> **Importante**: la red `melodia-user-api_melodia-network` la crea el compose de la **user-api**.  
-> Primero levantá la user-api con su `docker-compose-local.yaml` y luego el backoffice.  
-> Si el backoffice ya está corriendo y no quedó en esa red:
-> 
-> ~~~bash
-> docker network connect melodia-user-api_melodia-network melodia-backoffice
-> ~~~
-> 
-> Si la red no existe:
-> 
-> ~~~bash
-> docker network create melodia-user-api_melodia-network
-> ~~~
+##### Nota sobre la red Docker
 
-### Opción B — **Docker Compose** directo
+Si se usa una red externa como `melodia-user-api_melodia-network`, levantar primero la user-api.
 
-#### Con **User API local** (en la misma red Docker)
+Manual:
 
-~~~bash
-# 1) Build de la imagen
-docker build -f ./Dockerfile -t melodia-backoffice:latest .
+```bash
+docker network connect melodia-user-api_melodia-network melodia-backoffice
+docker network create melodia-user-api_melodia-network  # si no existe
+```
 
-# 2) Levantar
+#### Opcion B — Docker Compose directo
+
+Local:
+
+```bash
+docker build -f Dockerfile -t melodia-backoffice:latest .
 docker compose -f docker-compose-local.yaml up -d --build
-
-# 3) Logs
 docker compose -f docker-compose-local.yaml logs -f backoffice
-
-# 4) Bajar
 docker compose -f docker-compose-local.yaml down
-~~~
+```
 
-#### Con **User API remota** (EC2 u otro host)
+Remoto:
 
-1) Definí `USER_URL` **con protocolo y puerto** (ej.: `http://HOST:8081`):
-~~~bash
-export USER_URL=http://ec2-18-222-31-82.us-east-2.compute.amazonaws.com:8081
-~~~
-
-2) Levantá:
-~~~bash
+```bash
+export USER_URL=http://<HOST>:<PORT>
 docker compose -f docker-compose-remote.yaml up -d --build
-~~~
+```
 
-3) Navegá a `http://localhost:3000`.
+### 🧪 Correr sin Docker
 
----
-
-## 🔧 Configuración
-
-### Variables de entorno (proxy/cliente)
-
-- `GO_API_BASE` → Base URL que usa el **proxy del servidor** (rutas Next API).
-- `NEXT_PUBLIC_GO_API_BASE` → Base URL disponible en el **cliente** (React).
-- `USER_URL` → (solo en remoto) apuntando a la user-api **con protocolo y puerto**.
-
-**Ejemplo local (`docker-compose-local.yaml`)**
-~~~yaml
-environment:
-  - NODE_ENV=production
-  - GO_API_BASE=http://user-api:8080
-  - NEXT_PUBLIC_GO_API_BASE=http://user-api:8080
-~~~
-
-**Ejemplo remoto (`docker-compose-remote.yaml` + `.env`)**
-~~~yaml
-environment:
-  - NODE_ENV=production
-  - GO_API_BASE=${USER_URL}
-  - NEXT_PUBLIC_GO_API_BASE=${USER_URL}
-~~~
-
-~~~env
-# .env (ejemplo)
-USER_URL=http://ec2-18-222-31-82.us-east-2.compute.amazonaws.com:8081
-~~~
-
----
-
-## 🧩 Proxy interno (`/api/go/*`)
-
-- Cualquier request a `/api/go/<ruta>` se **reenvía** a `GO_API_BASE`.
-- Ej.: `GET /api/go/backoffice/users` → `GET <GO_API_BASE>/backoffice/users`.
-
-Ventajas:
-- Evitás CORS en el navegador.  
-- Centralizás la base de la API en una sola var de entorno.  
-- Podés hacer SSR/ISR sin exponer secretos al cliente.
-
----
-
-## ⚙️ Desarrollo sin Docker
-
-~~~bash
-# Instalar dependencias
+```bash
 npm install
-
-# Dev server
-npm run dev
-# → http://localhost:3000
-
-# Type-check
+npm run dev  # http://localhost:3000
 npx tsc --noEmit
-
-# Lint
 npm run lint
+npm run build && npm start
+```
 
-# Build producción
+Setear `GO_API_BASE` y `NEXT_PUBLIC_GO_API_BASE` según corresponda.
+
+---
+
+## 🔐 Variables de entorno
+
+```env
+GO_API_BASE=http://user-api:8080
+NEXT_PUBLIC_GO_API_BASE=http://user-api:8080
+```
+
+Remoto:
+
+```env
+USER_URL=http://ec2-XX-XX-XX-XX.compute.amazonaws.com:8081
+GO_API_BASE=${USER_URL}
+NEXT_PUBLIC_GO_API_BASE=${USER_URL}
+```
+
+---
+
+## 🔮 Validaciones y calidad de código
+
+- TypeScript: contratos de datos
+- ESLint: buenas prácticas, errores comunes
+- Build obligatorio en CI
+
+Comandos típicos:
+
+```bash
+npx tsc --noEmit
+npm run lint
 npm run build
-
-# Start (producción)
-npm start
-~~~
-
-> En local, seteá `GO_API_BASE`/`NEXT_PUBLIC_GO_API_BASE` a `http://localhost:8081` si tu user-api expone 8081.
+```
 
 ---
 
-## 🩺 Health & Debug
+## ♻️ CI/CD y despliegue
 
-**Backoffice responde**
-~~~bash
-curl -I http://localhost:3000
-# HTTP/1.1 200 OK
-~~~
+### 💪 CI — GitHub Actions
 
-**Proxy ve la User API**
-~~~bash
-curl -sS http://localhost:3000/api/go/backoffice/users | jq .
-# {"result":[...], "count": N}
-~~~
+- `npm ci`
+- `tsc --noEmit`
+- `npm run lint`
+- `npm run build` (envs dummy)
 
-Si ves `ECONNREFUSED`:
-- ¿La **user-api** está arriba y accesible?
-- ¿Backoffice y user-api comparten la **misma red** Docker (local)?
-- ¿`GO_API_BASE`/`NEXT_PUBLIC_GO_API_BASE` tienen **protocolo+puerto** correctos?
+### 🚀 CD — Deploy con Docker
+
+- GitHub Actions build + push Docker Hub
+- Runner EC2 hace pull y corre el contenedor
 
 ---
 
+## 📍 Rutas y flujos principales
 
-## 🧰 Makefile (objetivos)
-
-~~~makefile
-SHELL := /bin/bash
-PWD := $(shell pwd)
-
-all:
-
-build-system:
-	docker build -f ./Dockerfile -t "melodia-backoffice:latest" .
-.PHONY: build-system
-
-up-local: build-system
-	docker compose -f docker-compose-local.yaml up -d --build --remove-orphans
-.PHONY: up-local
-
-down-local:
-	docker compose -f docker-compose-local.yaml down
-.PHONY: down-local
-~~~
+- Home admin: `http://localhost:3000/admin`
+- Usuarios: `http://localhost:3000/admin/users`
+- Catálogo: `http://localhost:3000/admin/catalog`
+- Métricas: `http://localhost:3000/admin/metrics`
+- Proxy: `/api/go/backoffice/users`
 
 ---
 
-## 🔁 CI/CD
+## 🧠 Desafíos y decisiones técnicas
 
-### CI — Build / Type-check / Lint (GitHub Actions)
+- Proxy interno: evitar CORS, estandarizar entornos
+- Docker + red compartida para resolución por nombre
+- UI con MUI: tablas, diálogos, feedback consistente
+- Tipado fuerte: seguridad en evolución de APIs/modelos
 
-Archivo: `.github/workflows/ci.yml`
-~~~yml
-name: CI (Backoffice)
+---
 
-on:
-  push:
-    branches: [ "**" ]
-  pull_request:
+## 🏆 Buenas prácticas
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+- Separar lógica de red en `src/lib/*`
+- Componentes UI reutilizables
+- Manejo de errores: mensaje para usuario + log dev
+- Confirmaciones en acciones destructivas
+- Helpers centralizados (`effectiveStatus`, etc.)
 
-jobs:
-  build:
-    name: Typecheck • Lint • Build
-    runs-on: ubuntu-latest
+---
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+## ✅ En resumen
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: "npm"
-
-      - name: Install deps
-        run: npm ci
-
-      - name: Type check
-        run: npx tsc --noEmit
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Build (Next.js)
-        env:
-          NEXT_TELEMETRY_DISABLED: "1"
-          GO_API_BASE: "http://example.invalid"
-          NEXT_PUBLIC_GO_API_BASE: "http://example.invalid"
-        run: npm run build
-~~~
-
-### CD — Deploy en EC2 con Docker
-
-Archivo: `.github/workflows/deploy.yml`
-~~~yml
-name: Deploy on EC2
-
-on:
-  push:
-    branches:
-      - main
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Source
-        uses: actions/checkout@v4
-      - name: Login to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-      - name: Build docker image
-        run: docker build -t jandresen99/melodia-backoffice .
-      - name: Push image to docker hub
-        run: docker push jandresen99/melodia-backoffice:latest
-  deploy:
-    needs: build
-    runs-on: [self-hosted, melodia-backoffice]
-    steps:
-      - name: Pull docker image
-        run: sudo docker pull jandresen99/melodia-backoffice:latest
-      - name: Delete old container
-        run: sudo docker rm -f melodia-backoffice
-      - name: Run docker container
-        run: |
-          sudo docker run -d -p 8080:8080 --name melodia-backoffice \
-            -e DATABASE_URL="${{ secrets.DATABASE_URL }}" \
-            jandresen99/melodia-backoffice:latest
-~~~
-
-
-
+Este Backoffice es el panel de control de Melodía: administración interna rápida, consistente y mantenible, con un stack moderno y un proxy que simplifica la integración con el backend.

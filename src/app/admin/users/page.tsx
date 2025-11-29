@@ -43,10 +43,11 @@ import {
   fetchUsers,
   isBlocked,
   // ⬇️ estos dos deben estar exportados por tu lib (ver nota)
-  updateUserRole,
+  toggleUserRole,
   deleteUser,
   // el que ya usabas para bloquear/desbloquear
   toggleUserStatus,
+  
 } from "@/lib/backofficeApi";
 
 /* ---------------------------------- tipos ---------------------------------- */
@@ -61,6 +62,7 @@ type ConfirmRoleState = {
   open: boolean;
   user: BackofficeUser | null;
   nextIsArtist: boolean | null;
+  stageName: string; 
 };
 
 type ConfirmDeleteState = {
@@ -91,6 +93,7 @@ export default function UsersPage() {
     open: false,
     user: null,
     nextIsArtist: null,
+    stageName: "",
   });
   const [confirmDelete, setConfirmDelete] = useState<ConfirmDeleteState>({
     open: false,
@@ -176,28 +179,36 @@ export default function UsersPage() {
   /* ------------------------------ cambiar rol ------------------------------ */
 
   function openConfirmRole(u: BackofficeUser) {
+    const nextIsArtist = !u.is_artist;
+    const prefill = [u.first_name, u.last_name].filter(Boolean).join(" ").trim() || u.username;
+  
     setConfirmRole({
       open: true,
       user: u,
-      nextIsArtist: !u.is_artist,
+      nextIsArtist,
+      stageName: nextIsArtist ? prefill : "",
     });
   }
   function closeConfirmRole() {
-    setConfirmRole({ open: false, user: null, nextIsArtist: null });
+    setConfirmRole({ open: false, user: null, nextIsArtist: null, stageName: "" });
   }
   async function onConfirmRole() {
     if (!confirmRole.user || confirmRole.nextIsArtist === null) return;
+  
     try {
-      const updated = await updateUserRole(confirmRole.user.id, confirmRole.nextIsArtist);
-      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      const updated = await toggleUserRole(confirmRole.user, confirmRole.stageName);
+      setUsers((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
       setSnack({
         open: true,
         severity: "success",
         message: `Rol actualizado: ${updated.username} ahora es ${updated.is_artist ? "Artista" : "Oyente"}`,
       });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "No se pudo cambiar el rol";
-      setSnack({ open: true, severity: "error", message: msg });
+      setSnack({
+        open: true,
+        severity: "error",
+        message: e instanceof Error ? e.message : "No se pudo cambiar el rol",
+      });
     } finally {
       closeConfirmRole();
     }
@@ -422,6 +433,17 @@ export default function UsersPage() {
                 }?`
               : null}
           </DialogContentText>
+
+          {confirmRole.nextIsArtist && (
+            <TextField
+              autoFocus
+              margin="dense"
+              label="Stage name"
+              fullWidth
+              value={confirmRole.stageName}
+              onChange={(e) => setConfirmRole((s) => ({ ...s, stageName: e.target.value }))}
+            />
+          )}
         </DialogContent>
         <DialogActions>
           <Button onClick={closeConfirmRole}>Cancelar</Button>
