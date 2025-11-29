@@ -4,6 +4,9 @@ const API_BASE = "/api/go";
 export type UUID = string;
 export type UserStatus = "active" | "blocked";
 
+
+type MakeArtistBody = { stage_name: string };
+
 export type BackofficeUser = {
   id: UUID; // ahora es string (UUID)
   email: string;
@@ -190,4 +193,28 @@ export async function deleteUser(id: string): Promise<void> {
       body: JSON.stringify({ status: "blocked" }),
     });
   }
+}
+
+
+export async function makeArtist(id: string, stageName: string): Promise<BackofficeUser> {
+  const json = await http<MutateUserResponse>(`/users/${id}/make-artist`, {
+    method: "POST",
+    body: JSON.stringify({ stage_name: stageName } satisfies MakeArtistBody),
+  });
+  return json.user;
+}
+
+export async function unmakeArtist(id: string): Promise<BackofficeUser> {
+  const json = await http<MutateUserResponse>(`/users/${id}/unmake-artist`, {
+    method: "POST",
+  });
+  return json.user;
+}
+
+export async function toggleUserRole(u: BackofficeUser, stageNameIfMakingArtist?: string) {
+  if (u.is_artist) return unmakeArtist(u.id);
+
+  const stage = (stageNameIfMakingArtist ?? "").trim();
+  if (!stage) throw new Error("Para convertir a artista tenés que ingresar un stage name.");
+  return makeArtist(u.id, stage);
 }
