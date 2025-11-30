@@ -49,30 +49,6 @@ export default function Home() {
               </Stack>
             </CardContent>
           </Card>
-
-          {/* Alta de admin */}
-          <Card variant="outlined">
-            <CardContent>
-              <Stack spacing={2}>
-                <Stack direction="row" alignItems="center" spacing={1}>
-                  <PersonAddRoundedIcon />
-                  <Typography variant="h6">Dar de alta administrador</Typography>
-                </Stack>
-                <Typography variant="body2" color="text.secondary">
-                  Crear nuevos usuarios del backoffice.
-                </Typography>
-                <Button
-                  component={Link}
-                  href="/admin/backoffice-users/new"
-                  variant="outlined"
-                  fullWidth
-                >
-                  Crear admin
-                </Button>
-              </Stack>
-            </CardContent>
-          </Card>
-
           {/* Cerrar sesión */}
           <Card variant="outlined">
             <CardContent>
