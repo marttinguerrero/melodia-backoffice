@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
   console.log(`[metrics/details] → ${url}`);
 
   const ctrl = new AbortController();
-  const timeout = setTimeout(() => ctrl.abort(), 15000);
+  const timeout = setTimeout(() => ctrl.abort(), 30000);
 
   try {
     const r = await fetch(url, {
