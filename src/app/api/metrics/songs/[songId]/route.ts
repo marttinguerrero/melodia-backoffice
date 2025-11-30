@@ -23,7 +23,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ songId: st
   const url = `${base}/metrics/songs/${encodeURIComponent(songId)}`;
 
   const ctrl = new AbortController();
-  const timeout = setTimeout(() => ctrl.abort(), 7000);
+  const timeout = setTimeout(() => ctrl.abort(), 15000);
 
   try {
     const r = await fetch(url, {
