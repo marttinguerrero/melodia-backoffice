@@ -36,4 +36,5 @@ jobs:
             -e GO_API_BASE="${{ secrets.GO_API_BASE }}" \
             -e NEXT_PUBLIC_GO_API_BASE="${{ secrets.NEXT_PUBLIC_GO_API_BASE }}" \
             -e CONTENT_API_BASE="${{ secrets.CONTENT_API_BASE }}" \
+            -e CONTENT_API_BASE_URL="${{ secrets.CONTENT_API_BASE_URL }}" \
             jandresen99/melodia-backoffice:latest
