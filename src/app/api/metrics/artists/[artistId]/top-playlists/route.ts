@@ -30,7 +30,7 @@ export async function GET(
   console.log(`[Artist Top Playlists] Fetching: ${url.toString()}`);
 
   const ctrl = new AbortController();
-  const timeout = setTimeout(() => ctrl.abort(), 7000);
+  const timeout = setTimeout(() => ctrl.abort(), 15000);
 
   try {
     const r = await fetch(url.toString(), {
