@@ -29,6 +29,8 @@ export async function GET(
     if (v) url.searchParams.set(k, v);
   }
 
+  console.log(`[Artist Top Songs] Fetching: ${url.toString()}`);
+
   const ctrl = new AbortController();
   const timeout = setTimeout(() => ctrl.abort(), 7000);
 
@@ -39,14 +41,20 @@ export async function GET(
       signal: ctrl.signal,
     });
 
+    console.log(`[Artist Top Songs] Response status: ${r.status}`);
+
     if (!r.ok) {
       const msg = await r.text().catch(() => "");
+      console.error(`[Artist Top Songs] Error response: ${msg}`);
       return NextResponse.json({ error: `upstream ${r.status}`, details: msg }, { status: 500 });
     }
 
-    return NextResponse.json(await r.json(), { status: 200 });
+    const data = await r.json();
+    console.log(`[Artist Top Songs] Response data:`, JSON.stringify(data, null, 2));
+    return NextResponse.json(data, { status: 200 });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "fetch failed";
+    console.error(`[Artist Top Songs] Exception:`, e);
     return NextResponse.json({ error: msg }, { status: 500 });
   } finally {
     clearTimeout(timeout);
