@@ -3,7 +3,7 @@
 Aplicación web de Backoffice para administrar la plataforma Melodía (usuarios, catálogo de contenido, moderación y métricas).
 
 Construida con Next.js (App Router), TypeScript y Material UI.  
-Incluye un proxy interno (`/api/go/*`) para comunicarse con la User API (Go/Gin) evitando problemas de CORS y centralizando configuración por entorno.
+Incluye un proxy interno (`/api/.../*`) para comunicarse con la User API (Go/Gin) evitando problemas de CORS y centralizando configuración por entorno.
 
 👉 **Demo / Deploy:** [Link al Backoffice](https://x9zwj5kon6.execute-api.us-east-2.amazonaws.com/)
 
@@ -12,16 +12,16 @@ Incluye un proxy interno (`/api/go/*`) para comunicarse con la User API (Go/Gin)
 ## 🧭 Índice
 
 1. [Contexto y propósito](#-contexto-y-propósito)
-2. [Features principales](#-features-principales)
-3. [Stack tecnológico y librerías clave](#️-stack-tecnológico-y-librerías-clave)
-4. [Arquitectura y estructura del proyecto](#️-arquitectura-y-estructura-del-proyecto)
-5. [Proxy interno `/api/go/*`](#-proxy-interno-apigo)
-6. [Guía para desarrolladores](#-guía-para-desarrolladores)
-7.[Validaciones y calidad de código](#-validaciones-y-calidad-de-código)
-8.[CI/CD y despliegue](#️-cicd-y-despliegue)
-9.[Rutas y flujos principales](#-rutas-y-flujos-principales)
-10.[Desafíos y decisiones técnicas](#-desafíos-y-decisiones-técnicas)
-11.[Buenas prácticas](#-buenas-prácticas)
+3. [Features principales](#-features-principales)
+5. [Stack tecnológico y librerías clave](#️-stack-tecnológico-y-librerías-clave)
+6. [Arquitectura y estructura del proyecto](#️-arquitectura-y-estructura-del-proyecto)
+7. [Proxy interno `/api/*`](#-proxy-interno-apigo)
+8. [Guía para desarrolladores](#-guía-para-desarrolladores)
+7. [Validaciones y calidad de código](#-validaciones-y-calidad-de-código)
+8. [CI/CD y despliegue](#️-cicd-y-despliegue)
+9. [Rutas y flujos principales](#-rutas-y-flujos-principales)
+10. [Desafíos y decisiones técnicas](#-desafíos-y-decisiones-técnicas)
+11. [Buenas prácticas](#-buenas-prácticas)
 
 ---
 
@@ -34,7 +34,7 @@ El Backoffice es la herramienta interna que usan administradores para:
 - 📊 Visualizar métricas (usuarios activos, registros, retención, etc.).
 - 🛡️ Acompañar tareas de moderación y auditoría (según evolucione el producto).
 
-La app se integra principalmente con la **User API** (Go/Gin) mediante un **proxy interno** que facilita el desarrollo local y el deploy.
+La app se integra principalmente mediante un **proxy interno** que facilita el desarrollo local y el deploy.
 
 ---
 
@@ -94,7 +94,7 @@ Estructura basada en:
 - UI / Screens (App Router): `src/app/*`
 - Integración backend: `src/lib/*`
 - Componentes UI: `src/app/components/*`
-- Proxy interno: `src/app/api/go/*`
+- Proxy interno: `src/app/api/.../*`
 
 Ejemplo:
 
@@ -115,13 +115,14 @@ src/
 
 ---
 
-## 🔌 Proxy interno `/api/go/*`
+## 🔌 Proxy interno `/api/*`
 
 ### Qué hace
 
 Request:
 
-`GET /api/go/<ruta>` ➞ `GET <GO_API_BASE>/<ruta>`
+`GET /api/content/<ruta>` ➞ `GET <API_BASE>/<ruta>`
+`GET /api/go/<ruta>` ➞ `GET <API_BASE>/<ruta>`
 
 Ejemplo:
 
